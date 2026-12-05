@@ -31,7 +31,7 @@ The skill is the `zoomread` folder. Make Claude Code see it by copying or linkin
 In Claude Code, ask for it in plain words, for example: "Run ZoomRead on `C:\books\my-book.epub`". Claude follows [SKILL.md](SKILL.md). The steps, and where you are involved:
 
 1. **Extract.** Reads the EPUB into `book.json` and shows you the title, chapter count, word count and any problems.
-2. **Structure.** Decides chapters, passages (sections, split at topic shifts when a section is over ~2,500 words, combined when under ~300), paragraph groups and skippable chapters (contents, copyright, notes, index and so on). Long chapters with no subheadings need a few small model calls to find topic shifts first.
+2. **Structure.** Decides chapters, passages (sections, split at topic shifts when a section is over ~2,500 words, combined when under ~300), paragraph groups and skippable chapters (contents, copyright, notes, index and so on). Long sections with no subheadings need one model call each to find topic shifts first.
 3. **Plan review. You decide here.** Claude shows the outline. Warnings marked blocking (for example "too much of the book needed model-based splitting") need your OK before anything is generated. You may edit `plan.json` first (see [The plan](#the-plan)).
 4. **Pilot.** Only the first chapter is generated. Open `viewer.html`, fill in `notes.md`, and say whether to adjust the prompts or the guidance before the whole book.
 5. **Full run.** One subagent per chapter, strictly one after another in reading order, so each chapter sees summaries of what came before.

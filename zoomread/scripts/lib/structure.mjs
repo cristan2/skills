@@ -13,7 +13,6 @@ import {
   blockNumber,
   chapterOfId,
   countWords,
-  estimateTokens,
   languageName,
   nowIso,
   pad,
@@ -55,7 +54,6 @@ import {
                      
                     
                      
-                 
  
 
 const WEIGHT                         = { strong: 3, clear: 2, weak: 1 };
@@ -160,81 +158,58 @@ function combine(pieces         , blocks         , min        , max        )    
                  
  
 
-function windowsOf(blocks         , piece       , windowTokens        )                                 {
-  const out                                 = [];
-  const n = piece.end - piece.start + 1;
-  let from = 0;
-  while (from < n) {
-    let to = from;
-    let tokens = 0;
-    while (to < n && (tokens < windowTokens || to - from < 3)) {
-      tokens += estimateTokens(countWords((blocks[piece.start + to]         ).text));
-      to++;
-    }
-    out.push({ from, to }); // [from, to) in passage-local indexes
-    if (to >= n) break;
-    from = Math.max(from + 1, to - 2); // the last two paragraphs repeat in the next window
-  }
-  return out;
-}
-
-function topicRequestsFor(
+/**
+ * One topic-shift request per long section: the whole section in one prompt, numbered 1..n.
+ * The model only proposes shifts; chooseBreaks picks the cuts.
+ */
+function topicRequestFor(
   dir        ,
   ch             ,
   piece       ,
   settings          ,
   bookTitle        ,
-)                                                                                    {
+)                                                                {
   const blocks = ch.blocks;
+  const n = piece.end - piece.start + 1;
   const key = `${ch.id}-p${pad(piece.start + 1, 4)}`;
-  const wins = windowsOf(blocks, piece, STRUCTURE_RULES.topicWindowTokens);
-  const requests                 = [];
-  const shifts          = [];
-  const invalid           = [];
-  let missing = 0;
-  const template = loadPrompt("levels/topic-shifts.md");
-  wins.forEach((w, wi) => {
-    const base = join(dir, "work", "topics", `${key}.w${wi + 1}`);
-    const answerFile = base + ".answer.json";
-    const promptFile = base + ".prompt.md";
+  const base = join(dir, "work", "topics", key);
+  const answerFile = base + ".answer.json";
+  const promptFile = base + ".prompt.md";
+  if (!existsSync(answerFile)) {
     const paras           = [];
-    for (let i = w.from; i < w.to; i++) {
+    for (let i = 0; i < n; i++) {
       const b = blocks[piece.start + i]         ;
       paras.push(`[${i + 1}] ${b.type === "heading" ? "(heading) " : ""}${b.text}`);
     }
-    if (!existsSync(answerFile)) {
-      missing++;
-      writeText(
-        promptFile,
-        fill(template, {
-          book: bookTitle,
-          chapter: ch.title,
-          language: languageName(settings.language),
-          first: w.from + 1,
-          last: w.to,
-          paragraphs: paras.join("\n\n"),
-          answerFile,
-        }),
-      );
-      requests.push({ key: `${key}.w${wi + 1}`, promptFile, answerFile, chapterId: ch.id, paragraphs: w.to - w.from, window: wi + 1 });
-      return;
-    }
-    try {
-      const raw = readJson(answerFile);
-      const list = Array.isArray(raw?.shifts) ? raw.shifts : [];
-      for (const s of list) {
-        const p = Number(s?.paragraph);
-        if (Number.isInteger(p) && p >= w.from + 1 && p <= w.to && WEIGHT[String(s?.strength)] !== undefined) {
-          const sh        = { paragraph: p, strength: String(s.strength) };
-          if (typeof s.label === "string") sh.label = s.label;
-          shifts.push(sh);
-        }
+    writeText(
+      promptFile,
+      fill(loadPrompt("levels/topic-shifts.md"), {
+        book: bookTitle,
+        chapter: ch.title,
+        language: languageName(settings.language),
+        last: n,
+        paragraphs: paras.join("\n\n"),
+        answerFile,
+      }),
+    );
+    return { request: { key, promptFile, answerFile, chapterId: ch.id, paragraphs: n }, shifts: [] };
+  }
+  const shifts          = [];
+  try {
+    const raw = readJson(answerFile);
+    const list = Array.isArray(raw?.shifts) ? raw.shifts : [];
+    for (const s of list) {
+      const p = Number(s?.paragraph);
+      if (Number.isInteger(p) && p >= 1 && p <= n && WEIGHT[String(s?.strength)] !== undefined) {
+        const sh        = { paragraph: p, strength: String(s.strength) };
+        if (typeof s.label === "string") sh.label = s.label;
+        shifts.push(sh);
       }
-    } catch (e) {
-      invalid.push(`${key}.w${wi + 1}: ${(e         ).message}`);
     }
-  });
-  return { requests, shifts, missing, invalid };
+  } catch (e) {
+    return { shifts, invalid: `${key}: ${(e         ).message}` };
+  }
+  return { shifts };
 }
 
 /** Picks breaks that keep every part within the size limits, preferring strong shifts. */
@@ -388,10 +363,10 @@ export function runStructure(dir        , book          , settings          )   
 
   const splits = new Map                                             ();
   for (const { ch, piece } of toSplit) {
-    const r = topicRequestsFor(dir, ch, piece, settings, book.title);
-    pending.push(...r.requests);
-    for (const msg of r.invalid) log("structure-decision", `Topic-shift answer unusable, ignored: ${msg}`, { chapterId: ch.id });
-    if (!r.missing) {
+    const r = topicRequestFor(dir, ch, piece, settings, book.title);
+    if (r.request) pending.push(r.request);
+    if (r.invalid) log("structure-decision", `Topic-shift answer unusable, ignored: ${r.invalid}`, { chapterId: ch.id });
+    if (!r.request) {
       const res = chooseBreaks(ch.blocks, piece, r.shifts, rules.minPassageWords, rules.maxPassageWords);
       splits.set(`${ch.id}:${piece.start}`, { pieces: res.pieces, shifts: res.usedShifts });
     }

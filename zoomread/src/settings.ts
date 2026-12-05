@@ -32,7 +32,6 @@ export const STRUCTURE_RULES = {
   maxPassageWords: 2500,
   /** Passages below this are combined with a neighbour. */
   minPassageWords: 300,
-  topicWindowTokens: 3500,
   shortParagraphWords: 40,
   groupMinWords: 60,
   minChapters: 2,

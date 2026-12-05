@@ -22,7 +22,7 @@ The book folder (default `./library/books/<id>`) holds all state, so you can sto
 
 1. **Extract.** `zr extract <book.epub>`. Show the user the title, chapter count, word count and any `issues`.
 2. **Structure.** `zr structure <dir>` (add `--guidance "..."` if the user gave a note about emphasis, and `--model "<your model name>"` so the report records it).
-   - If it returns `needs-topic-shifts`, some long chapters have no subheadings. Each request in the manifest has a `promptFile` and an `answerFile`. Answer every request (write only the JSON the prompt asks for). They are independent; with many requests, hand batches to subagents. Then run `zr structure <dir>` again, with the same `--guidance` and `--model` flags, until it returns `plan-written`.
+   - If it returns `needs-topic-shifts`, some long chapters have no subheadings. There is one request per long section, each with a `promptFile` and an `answerFile`. Answer every request (write only the JSON the prompt asks for). They are independent; with many requests, hand batches to subagents. Then run `zr structure <dir>` again, with the same `--guidance` and `--model` flags, until it returns `plan-written`.
 3. **Plan review. Stop and ask the user.**
    - Run `zr outline <dir>` and show the chapters, skippable chapters (with reasons), passages and warnings.
    - A warning marked `[BLOCKING]` must be shown and explained in plain words; approve only if the user agrees, with `--accept-warnings`.
