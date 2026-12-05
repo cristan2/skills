@@ -3,7 +3,6 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
                                               
                                                
-import { CARRIED_CONTEXT_BUDGET } from "./settings.mjs";
                                            
 import { countWords, readJson, readJsonl, skillRoot, writeText } from "./util.mjs";
 
@@ -51,7 +50,7 @@ export function buildNotes(dir        )         {
 
   const lines           = [];
   lines.push(`# ZoomRead notes — ${book.title}`, "");
-  lines.push(`Model: ${plan.model || "(not recorded: set \"model\" in plan.json)"} · carried-context budget ${CARRIED_CONTEXT_BUDGET} tokens`, "");
+  lines.push(`Model: ${plan.model || "(not recorded: set \"model\" in plan.json)"}`, "");
   lines.push(`Guidance: ${plan.guidance.trim() || "(none)"}`, "");
   lines.push(`Chapters summarized: ${doneChapters.length} of ${live.length} (${plan.chapters.length - live.length} skippable). Original words in the summarized chapters: ${originalWords}.`, "");
 
@@ -75,7 +74,7 @@ export function buildNotes(dir        )         {
   lines.push(`- Trace fallbacks: ${count("trace-fallback")}`);
   lines.push(`- Coverage notes (source items no sentence draws on): ${count("coverage")}`);
   lines.push(`- Dropped content blocks (content rules): ${count("dropped-content")}`);
-  lines.push(`- Carried context: average ${avg(ctx.reduce((a, r) => a + r.carriedContextTokens, 0), ctx.length)} tokens of a ${CARRIED_CONTEXT_BUDGET} budget`);
+  lines.push(`- Carried context: average ${avg(ctx.reduce((a, r) => a + r.carriedContextTokens, 0), ctx.length)} tokens (untrimmed)`);
   lines.push(`- Steps that read the Original: ${recs.filter((r) => r.originalIncluded).length} of ${recs.length}`, "");
 
   const first           = [];

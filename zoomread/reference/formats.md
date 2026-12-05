@@ -14,7 +14,8 @@ These follow the ZoomRead app's sample book so the two outputs can be compared, 
   viewer.html         standalone four-panel reader (open by double-click)
   report.md           numbers per level and check statistics (rebuilt by `report`)
   notes.md            the reader's checklist; created once, never overwritten
-  work/               prompts, answers, accepted step records, pending steps, topic-shift requests
+  work/               chapter prompts and answers (cNN.chapter.a1.*), accepted records per part
+                      (cNN-sNN.abridged, cNN-sNN.digest, cNN.essence), pending steps, topic-shift requests
 ```
 
 ## IDs
@@ -29,10 +30,10 @@ These follow the ZoomRead app's sample book so the two outputs can be compared, 
 | Digest sentence | `d:<passage>:<n>` | `d:c07-s02:3` |
 | Essence sentence | `e:<chapter>:<n>` | `e:c07:1` |
 
-Every summary item has `trace: {refs, fallback}`: block range (Abridged), Abridged item ids (Digest) or passage ids (Essence). `fallback: true` means the model gave no valid label and the trace is the whole passage (Digest) or chapter (Essence).
+Every summary item has `trace: {refs, fallback}`: block range (Abridged), Abridged item ids (Digest) or passage ids (Essence). In the answer, Digest sentences cite item ids and Essence sentences passage ids. `fallback: true` means the model gave no valid label and the trace is the whole passage (Digest) or chapter (Essence).
 
 ## Differences from the app, on purpose
 
 - No plan versions and no reuse across versions: `plan.json` is a single plan.
-- Passages are one whole call each (no 25-item cap) and Digest/Essence always read the whole Original they cover.
+- One call per chapter writes all three levels (no 25-item cap), Digest and Essence always read the whole Original they cover, and the carried context (all earlier Essences, the previous chapter's Digests) is never trimmed.
 - The model is whatever model runs the session; record it in `plan.json` → `model`.

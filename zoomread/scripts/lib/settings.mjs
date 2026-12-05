@@ -1,6 +1,5 @@
 // plan.json defaults, the fixed rules (the app's defaults), and the word lists the structure rules use.
 
-                                                      
                                                         
 export const RULED_TYPES = ["list", "table", "figure", "quote", "footnote", "epigraph"]         ;
 
@@ -45,9 +44,6 @@ export const STRUCTURE_RULES = {
     "extraction-errors",
   ],
 };
-
-/** Tokens of earlier summaries given to each step as background. */
-export const CARRIED_CONTEXT_BUDGET = 1500;
 
 /** The "longer than its source" check ignores sources shorter than this many words. */
 export const LONGER_THAN_SOURCE_MIN_WORDS = 10;

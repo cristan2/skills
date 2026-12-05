@@ -28,19 +28,18 @@ The book folder (default `./library/books/<id>`) holds all state, so you can sto
    - A warning marked `[BLOCKING]` must be shown and explained in plain words; approve only if the user agrees, with `--accept-warnings`.
    - The user may edit `plan.json`: `guidance`, `model`, or mark a chapter `"skippable": true`. Do not edit it for them unless asked.
    - When they approve: `zr approve <dir>`.
-4. **Pilot.** Generate only the first non-skippable chapter (step 5 for one chapter), run `zr report <dir>`, then stop. Tell the user to open `viewer.html`, judge it against `notes.md`, and say whether to adjust `prompts/` or the guidance before the whole book. If anything changes, redo the pilot chapter: delete that chapter's files under `work/steps/`, `work/pending/` and `summaries/`, with the user's OK.
+4. **Pilot.** Generate only the first non-skippable chapter (step 5 for one chapter), run `zr report <dir>`, then stop. Tell the user to open `viewer.html`, judge it against `notes.md`, and say whether to adjust `prompts/` or the guidance before the whole book. If anything changes, redo the pilot chapter: delete that chapter's files under `work/steps/` (`cNN-*` and `cNN.essence.json`), `work/pending/` and `summaries/`, with the user's OK.
 5. **Generate, one subagent per chapter, strictly one after another in reading order.** Use `zr next <dir>` to see which chapter is next. Start the subagent with the brief below, wait for it to finish, run `zr report <dir>`, then start the next chapter. Keep your own context small: do not read prompt files or answers yourself.
 6. **Finish.** When `next` says `all-done`, run `zr report <dir>` once more. Tell the user where `viewer.html`, `report.md` and `notes.md` are, and give the headline numbers from `report.md`.
 
 ## Subagent brief (one per chapter)
 
-> You are generating the summaries for chapter `<cNN>` of the ZoomRead book in `<dir>`. Repeat until done:
-> 1. Run `node <skill>/scripts/zoomread.mjs next <dir> --chapter <cNN>`.
-> 2. If `status` is `step`: read the whole `promptFile`, do exactly what it says, and write only the JSON answer to `answerFile`. Then run `... accept <dir> <stepId>`.
-> 3. If `accept` returns `redo`, run `next` again (the new prompt names the problems) and answer again. Only one redo is allowed per step.
-> 4. If `status` is `chapter-done`, stop. If it is `blocked` or `error`, stop and report it.
+> You are generating the summaries for chapter `<cNN>` of the ZoomRead book in `<dir>`.
+> 1. Run `node <skill>/scripts/zoomread.mjs next <dir> --chapter <cNN>`. If `status` is `chapter-done`, stop. If it is `blocked` or `error`, stop and report it.
+> 2. If `status` is `step`: read the whole `promptFile`, do exactly what it says, and write only the JSON answer to `answerFile`: the Abridged of every passage, then the Digest of every passage, then the Essence. Then run `... accept <dir> <stepId>`.
+> 3. If `accept` returns `error` because the answer is not valid JSON, fix the answer file and run `accept` again. If it returns `redo`, run `next` again (the new prompt names the problems) and answer again; only one redo is allowed.
 >
-> Touch no files except answer files. Do not read the book, other chapters or the scripts. Finish with one line: steps done, redos, and any "check failed" results.
+> Touch no files except answer files. Do not read the book, other chapters or the scripts. Finish with one line: passages done, redos, and any "check failed" or missing results.
 
 ## What the files are
 

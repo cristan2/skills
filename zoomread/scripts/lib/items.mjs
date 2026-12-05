@@ -100,18 +100,6 @@ export function abridgedItems(
   return { items, dropped };
 }
 
-/** The Original as Digest and Essence read it: blocks the content rules drop are left out. */
-export function originalText(blocks         )         {
-  const parts           = [];
-  for (const b of blocks) {
-    const rule = ruleOf(b);
-    if (rule === "drop") continue;
-    if (rule === "heading") parts.push("## " + b.text);
-    else parts.push(b.text);
-  }
-  return parts.join("\n\n");
-}
-
 export function allText(blocks         )         {
   return blocks.map((b) => b.text).join("\n");
 }

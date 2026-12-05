@@ -1,7 +1,6 @@
 // Accepted step results on disk, and the carried context built from them.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { CARRIED_CONTEXT_BUDGET } from "./settings.ts";
 import type { Plan } from "./structure.ts";
 import type { PlanChapter } from "./items.ts";
 import { countWords, estimateTokens, readJson, writeJson } from "./util.ts";
@@ -54,6 +53,8 @@ export function saveRecord(dir: string, rec: StepRecord): void {
 export const abridgedStepId = (passageId: string) => `${passageId}.abridged`;
 export const digestStepId = (passageId: string) => `${passageId}.digest`;
 export const essenceStepId = (chapterId: string) => `${chapterId}.essence`;
+/** The one step per chapter: its prompt, answer and pending file use this id. */
+export const chapterStepId = (chapterId: string) => `${chapterId}.chapter`;
 
 export interface ChapterSummaries {
   chapterId: string;
@@ -78,93 +79,44 @@ export function chapterSummaries(dir: string, ch: PlanChapter): ChapterSummaries
 
 // ------------------------------------------------------------------ carried context
 
-interface CtxItem {
-  text: string;
-  ids: string[];
-}
-
-function trimGroup(items: CtxItem[], budgetTokens: number): { kept: CtxItem[]; gap: boolean } {
-  const cost = (i: CtxItem) => estimateTokens(countWords(i.text));
-  const total = items.reduce((a, i) => a + cost(i), 0);
-  if (total <= budgetTokens) return { kept: items, gap: false };
-  if (!items.length || cost(items[0] as CtxItem) > budgetTokens) return { kept: [], gap: items.length > 0 };
-  const keep = new Set<number>([0]);
-  let used = cost(items[0] as CtxItem);
-  for (let i = items.length - 1; i > 0; i--) {
-    const c = cost(items[i] as CtxItem);
-    if (used + c > budgetTokens) break;
-    keep.add(i);
-    used += c;
-  }
-  return { kept: items.filter((_, i) => keep.has(i)), gap: keep.size < items.length };
-}
-
 const joinText = (items: { text: string }[]) => items.map((i) => i.text).join(" ");
 
 /**
- * Background for a step, built only from summaries that already exist, in priority order:
- * (1) Abridged sentences of earlier calls of the same passage (none here: a passage is one call),
- * (2) Digests of the chapter's earlier passages, (3) the previous chapter's Digests in full,
- * (4) the Essences of all earlier chapters. Trims the lowest-priority group first.
+ * Background for a chapter, untrimmed, built only from summaries that already exist:
+ * the Essences of all earlier chapters, then the previous chapter's Digests.
  */
 export function buildCarriedContext(
   dir: string,
   plan: Plan,
   bookTitle: string,
   chapterIndex: number,
-  passageIndex: number | null,
 ): { text: string; ids: string[]; tokens: number } {
   const ch = plan.chapters[chapterIndex] as PlanChapter;
-  const passage = passageIndex === null ? undefined : ch.passages[passageIndex];
-  const header = [
-    `Book: ${bookTitle}`,
-    `Chapter: ${ch.title}`,
-    ...(passage?.sectionTitle ? [`Section: ${passage.sectionTitle}`] : []),
-  ].join("\n");
-  let remaining = Math.max(0, CARRIED_CONTEXT_BUDGET - estimateTokens(countWords(header)));
+  const lines: string[] = [`Book: ${bookTitle}`, `Chapter: ${ch.title}`];
+  const ids: string[] = [];
+  const earlier = plan.chapters.slice(0, chapterIndex).filter((c) => !c.skippable && c.passages.length);
 
-  const g2: CtxItem[] = [];
-  if (passageIndex !== null) {
-    for (const p of ch.passages.slice(0, passageIndex)) {
-      const d = loadRecord(dir, digestStepId(p.id));
-      if (d) g2.push({ text: `Earlier in this chapter${p.sectionTitle ? ` (${p.sectionTitle})` : ""}: ${joinText(d.items)}`, ids: d.items.map((i) => i.id) });
-    }
+  const essences: string[] = [];
+  for (const c of earlier) {
+    const e = loadRecord(dir, essenceStepId(c.id));
+    if (!e) continue;
+    essences.push(`- Chapter "${c.title}": ${joinText(e.items)}`);
+    ids.push(...e.items.map((i) => i.id));
   }
+  if (essences.length) lines.push("", "### Earlier chapters, Essences", ...essences);
 
-  const prev = [...plan.chapters.slice(0, chapterIndex)].reverse().find((c) => !c.skippable && c.passages.length);
-  const g3: CtxItem[] = [];
+  const prev = earlier[earlier.length - 1];
+  const digests: string[] = [];
   if (prev) {
     for (const p of prev.passages) {
       const d = loadRecord(dir, digestStepId(p.id));
-      if (d) g3.push({ text: `Previous chapter "${prev.title}"${p.sectionTitle ? `, ${p.sectionTitle}` : ""}: ${joinText(d.items)}`, ids: d.items.map((i) => i.id) });
+      if (!d) continue;
+      digests.push(`- ${p.sectionTitle ? `${p.sectionTitle}: ` : ""}${joinText(d.items)}`);
+      ids.push(...d.items.map((i) => i.id));
     }
   }
+  if (digests.length) lines.push("", `### Previous chapter "${(prev as PlanChapter).title}", Digests`, ...digests);
 
-  const g4: CtxItem[] = [];
-  for (const c of plan.chapters.slice(0, chapterIndex)) {
-    if (c.skippable) continue;
-    const e = loadRecord(dir, essenceStepId(c.id));
-    if (e) g4.push({ text: `Chapter "${c.title}": ${joinText(e.items)}`, ids: e.items.map((i) => i.id) });
-  }
-
-  const lines: string[] = [];
-  const ids: string[] = [];
-  const labels = ["Earlier passages of this chapter", "Previous chapter, Digests", "Earlier chapters, Essences"];
-  [g2, g3, g4].forEach((group, gi) => {
-    if (!group.length) return;
-    const { kept, gap } = trimGroup(group, remaining);
-    if (!kept.length) return;
-    remaining -= kept.reduce((a, i) => a + estimateTokens(countWords(i.text)), 0);
-    lines.push(`### ${labels[gi]}`);
-    let prevIdx = -1;
-    for (const it of kept) {
-      const idx = group.indexOf(it);
-      if (gap && prevIdx >= 0 && idx > prevIdx + 1) lines.push("[…]");
-      lines.push(`- ${it.text}`);
-      ids.push(...it.ids);
-      prevIdx = idx;
-    }
-  });
-  const text = [header, ...(lines.length ? ["", ...lines] : [])].join("\n");
+  const text = lines.join("\n");
   return { text, ids, tokens: estimateTokens(countWords(text)) };
 }

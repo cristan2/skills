@@ -19,8 +19,8 @@ const HELP = `zoomread: read a book at four compaction levels (Essence, Digest, 
                                          May ask for topic-shift answers first; run it again afterwards.
   outline <dir>                          Print the plan for review
   approve <dir> [--accept-warnings]      Freeze the plan review: generation may start
-  next <dir> [--chapter cNN]             Prepare the next step and print where its prompt and answer go
-  accept <dir> <stepId>                  Check the answer file for a step; accepts it or asks for one redo
+  next <dir> [--chapter cNN]             Prepare the next chapter step and print where its prompt and answer go
+  accept <dir> <stepId>                  Check the chapter answer and save it
   status <dir>                           Progress per chapter
   report <dir>                           Rebuild viewer.html and report.md (creates notes.md once)
 `;
