@@ -3,7 +3,7 @@
 // chapter's Essence, then the next chapter.
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { describeProblems, judgeAbridged, judgeParagraph, longerThanSource, missingNumbers, parseAnswer } from "./checks.ts";
+import { describeProblems, longerThanSource, measure, missingNumbers, parseAnswer } from "./checks.ts";
 import type { Problem } from "./checks.ts";
 import type { BookFile } from "./extract.ts";
 import { abridgedItems, allText, passageBlocks } from "./items.ts";
@@ -228,7 +228,7 @@ function acceptAbridged(l: Loaded, p: Pending, answer: any): Record<string, unkn
   for (const e of entries) if (e && typeof e.id === "string") given.set(e.id, e);
   const extras = [...given.keys()].filter((id) => !p.requestedIds.includes(id));
 
-  const results: Record<string, { text?: string; whyLonger?: string; problems: Problem[]; over?: boolean }> = {};
+  const results: Record<string, { text?: string; whyLonger?: string; problems: Problem[] }> = {};
   for (const id of p.requestedIds) {
     const item = byId.get(id)!;
     const e = given.get(id);
@@ -239,17 +239,14 @@ function acceptAbridged(l: Loaded, p: Pending, answer: any): Record<string, unkn
       continue;
     }
     const whyLonger = typeof e.why_longer === "string" && e.why_longer.trim() ? e.why_longer.trim() : undefined;
-    const j = judgeAbridged(text);
+    const j = measure([text]);
     const sourceWords = countWords(item.text);
     if (longerThanSource(j.words, sourceWords, LONGER_THAN_SOURCE_MIN_WORDS)) {
       problems.push({ check: "longer-than-source", itemId: id, message: `the sentence (${j.words} words) is not shorter than its source (${sourceWords} words)` });
     }
-    if (j.overTarget && !whyLonger) {
-      problems.push({ check: "over-length", itemId: id, message: `over the length target (${j.words} words, ${j.sentences} sentence(s)) with no why_longer reason` });
-    }
     const bad = missingNumbers(text, numbersSource(l, p, id));
     if (bad.length) problems.push({ check: "number", itemId: id, message: `the number(s) ${bad.join(", ")} do not appear in the source paragraph` });
-    const r: { text?: string; whyLonger?: string; problems: Problem[]; over?: boolean } = { text, problems, over: j.overTarget };
+    const r: { text?: string; whyLonger?: string; problems: Problem[] } = { text, problems };
     if (whyLonger) r.whyLonger = whyLonger;
     results[id] = r;
   }
@@ -287,7 +284,7 @@ function acceptAbridged(l: Loaded, p: Pending, answer: any): Record<string, unkn
       if (pick.problems.length) failedChecks[id] = describeProblems(pick.problems);
     } else missingFinal.push(id);
   }
-  return finishAbridged(l, p.chapterIndex, { stepId: p.stepId, level: "abridged", passageIndex: p.passageIndex }, finalText, failedChecks, missingFinal, p.attempt, p.built, results, p);
+  return finishAbridged(l, p.chapterIndex, { stepId: p.stepId, level: "abridged", passageIndex: p.passageIndex }, finalText, failedChecks, missingFinal, p.attempt, p.built, p);
 }
 
 function finishAbridged(
@@ -299,7 +296,6 @@ function finishAbridged(
   missing: string[],
   attempts: number,
   built: Pending["built"],
-  results?: Record<string, { over?: boolean }>,
   p?: Pending,
 ): Record<string, unknown> {
   const pc = l.plan.chapters[chapterIndex] as PlanChapter;
@@ -350,7 +346,6 @@ function finishAbridged(
   for (const [id, f] of Object.entries(failedChecks)) log(l, "check", `Check failed after the redo, kept the better version: ${f.join("; ")}`, { ...where, itemId: id, details: { problems: f, status: "check failed" } });
   for (const id of missing) log(l, "check", `Item still missing after the redo: placeholder written.`, { ...where, itemId: id, details: { status: "check failed" } });
   for (const it of items) if (it.whyLonger) log(l, "longer-by-choice", `Longer by choice: ${it.whyLonger}`, { ...where, itemId: it.id });
-  void results;
   try {
     unlinkSync(pendingFile(l.dir, def.stepId));
   } catch {}
@@ -372,8 +367,7 @@ function acceptParagraph(l: Loaded, p: Pending, answer: any): Record<string, unk
   if (!sentences.length) {
     problems.push({ check: answer === undefined ? "bad-answer" : "empty", message: answer === undefined ? "the answer was not valid JSON in the required shape" : "no sentences were given" });
   } else {
-    const j = judgeParagraph(level, sentences.map((s) => s.text));
-    if (j.overTarget && !whyLonger) problems.push({ check: "over-length", message: `${j.sentences} sentences is over the length target, with no why_longer reason` });
+    const j = measure(sentences.map((s) => s.text));
     if (longerThanSource(j.words, p.built.sourceWords, LONGER_THAN_SOURCE_MIN_WORDS)) {
       problems.push({ check: "longer-than-source", message: `the summary (${j.words} words) is not shorter than the ${level === "digest" ? "Abridged sentences" : "Digests"} it is built from (${p.built.sourceWords} words)` });
     }

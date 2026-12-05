@@ -1,15 +1,9 @@
-## Level: Abridged
+## Your task: Abridged
 
-Cut the source down item by item, in its own order. Each source item below is one paragraph, or one group of very short paragraphs that you treat as a single paragraph. For each item, write {{length}}.
-
-- Write one entry for every item, using the item's id exactly as given, and no other ids.
-- Keep what the paragraph claims, not how it is phrased. A reader who only sees your sentence should know what the paragraph says.
-- Lists, quotes and similar blocks marked in the source are handled by the content rules below.
-
-{{contentRules}}
+Each source item below is one paragraph, or one group of very short paragraphs that you treat as a single paragraph. Write one entry for every item, using the item's id exactly as given, and no other ids. Tables, figure captions and other blocks kept as they are do not appear among the items.
 
 ## Answer format
 
 ```
-{"items": [ {"id": "<item id>", "text": "<the sentence>", "why_longer": "<only if over the length target>"} ]}
+{"items": [ {"id": "<item id>", "text": "<the entry>"} ]}
 ```

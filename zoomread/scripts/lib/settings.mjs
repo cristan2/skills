@@ -1,6 +1,4 @@
-// plan.json defaults, the fixed rules (the app's defaults), the length targets, and the word lists the structure rules use.
-import { join } from "node:path";
-import { readJson, skillRoot } from "./util.mjs";
+// plan.json defaults, the fixed rules (the app's defaults), and the word lists the structure rules use.
 
                                                       
                                                         
@@ -54,31 +52,6 @@ export const CARRIED_CONTEXT_BUDGET = 1500;
 
 /** The "longer than its source" check ignores sources shorter than this many words. */
 export const LONGER_THAN_SOURCE_MIN_WORDS = 10;
-
-                         
-                        
-                       
-                           
- 
-
-                          
-                                
-                               
-                                 
-                                                                             
-                                
- 
-
-let cachedTargets                     ;
-export function loadTargets()          {
-  if (!cachedTargets) cachedTargets = readJson(join(skillRoot(), "prompts", "targets.json"))           ;
-  return cachedTargets;
-}
-
-/** The length target for a level: the app's standard length. */
-export function targetFor(level       )         {
-  return loadTargets()[level].standard;
-}
 
 /** EPUB `epub:type` landmarks that mark front or back matter with no argument of its own. */
 export const SKIP_TYPES = new Set([

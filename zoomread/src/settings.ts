@@ -1,6 +1,4 @@
-// plan.json defaults, the fixed rules (the app's defaults), the length targets, and the word lists the structure rules use.
-import { join } from "node:path";
-import { readJson, skillRoot } from "./util.ts";
+// plan.json defaults, the fixed rules (the app's defaults), and the word lists the structure rules use.
 
 export type Level = "essence" | "digest" | "abridged";
 export type RuleAction = "drop" | "keep" | "paraphrase";
@@ -54,31 +52,6 @@ export const CARRIED_CONTEXT_BUDGET = 1500;
 
 /** The "longer than its source" check ignores sources shorter than this many words. */
 export const LONGER_THAN_SOURCE_MIN_WORDS = 10;
-
-export interface Target {
-  minSentences?: number;
-  maxSentences: number;
-  maxWords?: number | null;
-}
-
-export interface Targets {
-  essence: { standard: Target };
-  digest: { standard: Target };
-  abridged: { standard: Target };
-  /** Abridged word targets are "about"; the check allows this much slack. */
-  abridgedWordTolerance: number;
-}
-
-let cachedTargets: Targets | undefined;
-export function loadTargets(): Targets {
-  if (!cachedTargets) cachedTargets = readJson(join(skillRoot(), "prompts", "targets.json")) as Targets;
-  return cachedTargets;
-}
-
-/** The length target for a level: the app's standard length. */
-export function targetFor(level: Level): Target {
-  return loadTargets()[level].standard;
-}
 
 /** EPUB `epub:type` landmarks that mark front or back matter with no argument of its own. */
 export const SKIP_TYPES = new Set([

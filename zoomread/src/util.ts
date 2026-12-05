@@ -43,11 +43,11 @@ export function readJsonl(path: string): any[] {
     .map((l) => JSON.parse(l));
 }
 
-/** The skill's root folder: the nearest parent of this module that holds `prompts/targets.json`. */
+/** The skill's root folder: the nearest parent of this module that holds `SKILL.md`. */
 export function skillRoot(): string {
   let dir = dirname(fileURLToPath(import.meta.url));
   for (let i = 0; i < 6; i++) {
-    if (existsSync(join(dir, "prompts", "targets.json"))) return dir;
+    if (existsSync(join(dir, "SKILL.md"))) return dir;
     dir = resolve(dir, "..");
   }
   throw new Error("Cannot find the skill's prompts/ folder.");

@@ -5,7 +5,7 @@ description: Build a four-level fast-reading version of a non-fiction EPUB (Esse
 
 # ZoomRead
 
-Reads an EPUB at four compaction levels: **Essence** (one paragraph per chapter), **Digest** (one paragraph per passage), **Abridged** (about one sentence per paragraph), and the **Original**. Scripts do everything deterministic. You (and subagents) only write the summaries from prompt files the scripts prepare. The rules for the summaries live in `prompts/`; do not restate them here or from memory.
+Reads an EPUB at four compaction levels: **Essence** (one paragraph per chapter), **Digest** (one paragraph per passage), **Abridged** (about one sentence per paragraph), and the **Original**. Scripts do everything deterministic. You (and subagents) only write the summaries from prompt files the scripts prepare. The rules for the summaries live in `prompts/` (`rules.md` exported from the ZoomRead app, optional `overrides.md`); do not restate them here or from memory.
 
 Needs Node 20 or later. The command is `node <skill folder>/scripts/zoomread.mjs <command> ...` (`help` lists the commands). Below, `zr` stands for that. Every command prints JSON.
 
@@ -44,7 +44,7 @@ The book folder (default `./library/books/<id>`) holds all state, so you can sto
 
 ## What the files are
 
-See `reference/formats.md` for the book folder layout and ID conventions. The numbers that tune the output are the *(default)* values in `prompts/targets.json` (lengths), `plan.json` (structure rules, carried-context budget, how much Original Digest and Essence read) and the level files in `prompts/levels/`.
+See `reference/formats.md` for the book folder layout and ID conventions. Lengths and the other summarization rules come from `prompts/rules.md`; the owner changes them in `prompts/overrides.md`. Structure sizes and content rules are fixed in code.
 
 ## Developing the skill
 

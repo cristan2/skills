@@ -1,10 +1,8 @@
-// Automatic checks run right after each generation. They read the same targets the prompts use.
-import { loadTargets, targetFor } from "./settings.mjs";
-                                           
+// Automatic checks run right after each generation.
 import { countWords, splitSentences } from "./util.mjs";
 
                           
-                                                                                              
+                                                                              
                   
                   
  
@@ -30,28 +28,11 @@ export function missingNumbers(summary        , original        )           {
   return numbersIn(summary).filter((n) => !have.has(n));
 }
 
-                                  
-                
-                    
-                      
- 
-
-/** Abridged: one item's text against its target. */
-export function judgeAbridged(text        )                  {
-  const t = loadTargets();
-  const target = targetFor("abridged");
-  const words = countWords(text);
-  const sentences = splitSentences(text).length;
-  const overWords = target.maxWords != null && words > target.maxWords * t.abridgedWordTolerance;
-  return { words, sentences, overTarget: overWords || sentences > target.maxSentences };
-}
-
-/** Digest or Essence: all sentences of one summary against its target. */
-export function judgeParagraph(level                            , texts          )                  {
-  const target = targetFor(level);
+/** Words and sentences of a summary, for the record and the "longer than its source" check. */
+export function measure(texts          )                                       {
   const words = texts.reduce((a, s) => a + countWords(s), 0);
   const sentences = texts.reduce((a, s) => a + Math.max(1, splitSentences(s).length), 0);
-  return { words, sentences, overTarget: sentences > target.maxSentences };
+  return { words, sentences };
 }
 
 export function longerThanSource(summaryWords        , sourceWords        , minSourceWords        )          {

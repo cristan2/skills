@@ -52,6 +52,7 @@ export function buildNotes(dir: string): string {
   const lines: string[] = [];
   lines.push(`# ZoomRead notes — ${book.title}`, "");
   lines.push(`Model: ${plan.model || "(not recorded: set \"model\" in plan.json)"} · carried-context budget ${CARRIED_CONTEXT_BUDGET} tokens`, "");
+  lines.push(`Guidance: ${plan.guidance.trim() || "(none)"}`, "");
   lines.push(`Chapters summarized: ${doneChapters.length} of ${live.length} (${plan.chapters.length - live.length} skippable). Original words in the summarized chapters: ${originalWords}.`, "");
 
   lines.push("## Size per level", "", "| Level | Summaries | Items or sentences | Words | Avg words per item | Avg sentences per summary | Share of the Original |", "|---|---|---|---|---|---|---|");
