@@ -1,6 +1,7 @@
 // What the Abridged level has to summarize in a passage, after the content rules.
                                                        
-                                                          
+import { CONTENT_RULES } from "./settings.mjs";
+                                                
 import { blockNumber, parseRange, rangeString } from "./util.mjs";
 
                               
@@ -37,10 +38,10 @@ import { blockNumber, parseRange, rangeString } from "./util.mjs";
  
 
 /** What a content rule says about a block. Paragraphs, sidebars and headings have no rule. */
-export function ruleOf(block       , settings          )                                  {
+export function ruleOf(block       )                                  {
   if (block.type === "heading") return "heading";
   if (block.type === "paragraph" || block.type === "sidebar") return "text";
-  const action = settings.contentRules[block.type] ?? "paraphrase";
+  const action = CONTENT_RULES[block.type] ?? "paraphrase";
   // A figure is only ever its caption; without a caption it is dropped whatever the rule says.
   if (block.type === "figure" && !block.text.trim()) return "drop";
   return action;
@@ -58,7 +59,6 @@ export function passageBlocks(chapter             , passage             )       
 export function abridgedItems(
   chapter             ,
   passage             ,
-  settings          ,
 )                                                     {
   const blocks = passageBlocks(chapter, passage);
   const groupEnd = new Map                ();
@@ -72,7 +72,7 @@ export function abridgedItems(
   while (i < blocks.length) {
     const b = blocks[i]         ;
     const n = blockNumber(b.id);
-    const rule = ruleOf(b, settings);
+    const rule = ruleOf(b);
     if (rule === "heading") {
       i++;
       continue;
@@ -101,10 +101,10 @@ export function abridgedItems(
 }
 
 /** The Original as Digest and Essence read it: blocks the content rules drop are left out. */
-export function originalText(blocks         , settings          )         {
+export function originalText(blocks         )         {
   const parts           = [];
   for (const b of blocks) {
-    const rule = ruleOf(b, settings);
+    const rule = ruleOf(b);
     if (rule === "drop") continue;
     if (rule === "heading") parts.push("## " + b.text);
     else parts.push(b.text);

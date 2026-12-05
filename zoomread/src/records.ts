@@ -1,6 +1,7 @@
 // Accepted step results on disk, and the carried context built from them.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { CARRIED_CONTEXT_BUDGET } from "./settings.ts";
 import type { Plan } from "./structure.ts";
 import type { PlanChapter } from "./items.ts";
 import { countWords, estimateTokens, readJson, writeJson } from "./util.ts";
@@ -120,7 +121,7 @@ export function buildCarriedContext(
     `Chapter: ${ch.title}`,
     ...(passage?.sectionTitle ? [`Section: ${passage.sectionTitle}`] : []),
   ].join("\n");
-  let remaining = Math.max(0, plan.carriedContextBudget - estimateTokens(countWords(header)));
+  let remaining = Math.max(0, CARRIED_CONTEXT_BUDGET - estimateTokens(countWords(header)));
 
   const g2: CtxItem[] = [];
   if (passageIndex !== null) {

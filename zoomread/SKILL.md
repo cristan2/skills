@@ -26,9 +26,9 @@ The book folder (default `./library/books/<id>`) holds all state, so you can sto
 3. **Plan review. Stop and ask the user.**
    - Run `zr outline <dir>` and show the chapters, skippable chapters (with reasons), passages and warnings.
    - A warning marked `[BLOCKING]` must be shown and explained in plain words; approve only if the user agrees, with `--accept-warnings`.
-   - The user may edit `plan.json`: `guidance`, `lengthPreference`, `contentRules`, `originalFit`, `model`, or mark a chapter `"skippable": true`. Do not edit it for them unless asked.
+   - The user may edit `plan.json`: `guidance`, `model`, or mark a chapter `"skippable": true`. Do not edit it for them unless asked.
    - When they approve: `zr approve <dir>`.
-4. **Pilot.** Generate only the first non-skippable chapter (step 5 for one chapter), run `zr report <dir>`, then stop. Tell the user to open `viewer.html`, judge it against `notes.md`, and say whether to adjust `prompts/` or settings before the whole book. If anything changes, redo the pilot chapter: delete that chapter's files under `work/steps/`, `work/pending/` and `summaries/`, with the user's OK.
+4. **Pilot.** Generate only the first non-skippable chapter (step 5 for one chapter), run `zr report <dir>`, then stop. Tell the user to open `viewer.html`, judge it against `notes.md`, and say whether to adjust `prompts/` or the guidance before the whole book. If anything changes, redo the pilot chapter: delete that chapter's files under `work/steps/`, `work/pending/` and `summaries/`, with the user's OK.
 5. **Generate, one subagent per chapter, strictly one after another in reading order.** Use `zr next <dir>` to see which chapter is next. Start the subagent with the brief below, wait for it to finish, run `zr report <dir>`, then start the next chapter. Keep your own context small: do not read prompt files or answers yourself.
 6. **Finish.** When `next` says `all-done`, run `zr report <dir>` once more. Tell the user where `viewer.html`, `report.md` and `notes.md` are, and give the headline numbers from `report.md`.
 

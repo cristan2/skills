@@ -32,8 +32,8 @@ In Claude Code, ask for it in plain words, for example: "Run ZoomRead on `C:\boo
 
 1. **Extract.** Reads the EPUB into `book.json` and shows you the title, chapter count, word count and any problems.
 2. **Structure.** Decides chapters, passages (sections, split at topic shifts when a section is over ~2,500 words, combined when under ~300), paragraph groups and skippable chapters (contents, copyright, notes, index and so on). Long chapters with no subheadings need a few small model calls to find topic shifts first.
-3. **Plan review. You decide here.** Claude shows the outline. Warnings marked blocking (for example "too much of the book needed model-based splitting") need your OK before anything is generated. You may edit `plan.json` first (see [Settings](#settings)).
-4. **Pilot.** Only the first chapter is generated. Open `viewer.html`, fill in `notes.md`, and say whether to adjust the prompts or settings before the whole book.
+3. **Plan review. You decide here.** Claude shows the outline. Warnings marked blocking (for example "too much of the book needed model-based splitting") need your OK before anything is generated. You may edit `plan.json` first (see [The plan](#the-plan)).
+4. **Pilot.** Only the first chapter is generated. Open `viewer.html`, fill in `notes.md`, and say whether to adjust the prompts or the guidance before the whole book.
 5. **Full run.** One subagent per chapter, strictly one after another in reading order, so each chapter sees summaries of what came before.
 6. **Result.** `viewer.html` to read, `report.md` for the numbers, `notes.md` for your judgement.
 
@@ -60,20 +60,17 @@ Open `viewer.html` by double-click (no server needed). Click a sentence to open 
 
 The generation loop for one chapter is: `next` → read the prompt file → write the JSON answer to the answer file → `accept` → repeat until `next` says `chapter-done`. Chapters must run in reading order.
 
-## Settings
+## The plan
 
-`plan.json` in the book folder holds the settings and the structure. After the plan review you can edit:
+`plan.json` in the book folder holds the structure and a few fields you can edit after the plan review:
 
 | Key | Effect |
 |---|---|
 | `guidance` | A note added to every prompt (for example "focus on practical advice"). It changes emphasis, never facts. |
-| `lengthPreference` | `shorter`, `standard` or `longer`, per level. |
-| `contentRules` | Per content type (list, table, figure, quote, footnote, epigraph): `drop`, `keep` or `paraphrase`. |
-| `originalFit` | How much of the Original Digest and Essence read. `null` means always the whole Original they cover; a number is a word limit. |
-| `carriedContextBudget` | Tokens of earlier summaries given as background (default 1,500). |
-| `structureRules` | Size limits for passages, grouping thresholds and which warnings block. |
 | `model` | Free text recorded in the report. |
 | `chapters[].skippable` | Set `true` to skip a chapter. Setting it back needs `structure --redo`. |
+
+Everything else is fixed in code (`src/settings.ts`) as the ZoomRead app's defaults: lists and quotes are paraphrased, tables kept, figures kept as their caption, footnotes and epigraphs dropped; passages split above ~2,500 words and combined below ~300; Digest and Essence always read the whole Original they cover; 1,500 tokens of earlier summaries are carried as background.
 
 Length targets themselves are in `prompts/targets.json`, and the instructions the model sees are in `prompts/`. Editing a prompt only affects steps generated afterwards.
 
@@ -97,7 +94,7 @@ Source files in `src/`:
 - `structure.ts`, `items.ts`: chapters, passages, paragraph groups and Abridged items.
 - `prompts.ts`, `promptfiles.ts`, `records.ts`: build each prompt, including the carried context.
 - `steps.ts`, `checks.ts`: the next/accept loop, the checks and the one redo.
-- `report.ts`, `cli.ts`, `settings.ts`, `util.ts`: the viewer and report, the commands, defaults and helpers.
+- `report.ts`, `cli.ts`, `settings.ts`, `util.ts`: the viewer and report, the commands, the fixed rules and defaults, and helpers.
 
 ## What a book folder contains
 

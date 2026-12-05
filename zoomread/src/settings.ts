@@ -1,77 +1,59 @@
-// Defaults for plan.json, the length targets, and the word lists the structure rules use.
+// plan.json defaults, the fixed rules (the app's defaults), the length targets, and the word lists the structure rules use.
 import { join } from "node:path";
 import { readJson, skillRoot } from "./util.ts";
 
 export type Level = "essence" | "digest" | "abridged";
-export type LengthPref = "shorter" | "standard" | "longer";
 export type RuleAction = "drop" | "keep" | "paraphrase";
 export const RULED_TYPES = ["list", "table", "figure", "quote", "footnote", "epigraph"] as const;
 
+/** What plan.json holds besides the structure. Everything else is fixed in code below. */
 export interface Settings {
   language: string;
-  lengthPreference: Record<Level, LengthPref>;
-  contentRules: Record<string, RuleAction>;
-  structureRules: {
-    maxPassageWords: number;
-    minPassageWords: number;
-    topicWindowTokens: number;
-    shortParagraphWords: number;
-    groupMinWords: number;
-    minChapters: number;
-    maxChapterShare: number;
-    maxModelSplitShare: number;
-    blockingWarnings: string[];
-  };
+  /** The reader's extra instruction for this book. It changes emphasis, never facts. */
   guidance: string;
-  carriedContextBudget: number;
-  /**
-   * How much Original Digest and Essence read. null = always the whole Original they cover.
-   * A number = a word limit; above it the Original is left out and only the level below is read.
-   * The app's local model uses roughly 1,900 words for Digest and 2,000 for Essence.
-   */
-  originalFit: { digestMaxWords: number | null; essenceMaxWords: number | null };
-  /** The "longer than its source" check ignores sources shorter than this many words. */
-  longerThanSourceMinWords: number;
   /** Free text recorded in the report, e.g. the model that did the work. */
   model: string;
 }
 
 export function defaultSettings(language: string): Settings {
-  return {
-    language,
-    lengthPreference: { essence: "standard", digest: "standard", abridged: "standard" },
-    contentRules: {
-      list: "paraphrase",
-      table: "keep",
-      figure: "keep",
-      quote: "paraphrase",
-      footnote: "drop",
-      epigraph: "drop",
-    },
-    structureRules: {
-      maxPassageWords: 2500,
-      minPassageWords: 300,
-      topicWindowTokens: 3500,
-      shortParagraphWords: 40,
-      groupMinWords: 60,
-      minChapters: 2,
-      maxChapterShare: 0.5,
-      maxModelSplitShare: 0.25,
-      blockingWarnings: [
-        "no-toc-no-headings",
-        "too-few-chapters",
-        "one-chapter-dominates",
-        "too-much-model-splitting",
-        "extraction-errors",
-      ],
-    },
-    guidance: "",
-    carriedContextBudget: 1500,
-    originalFit: { digestMaxWords: null, essenceMaxWords: null },
-    longerThanSourceMinWords: 10,
-    model: "",
-  };
+  return { language, guidance: "", model: "" };
 }
+
+/** What happens to each content type. Keep and drop are code behaviour; paraphrase is the model's. */
+export const CONTENT_RULES: Record<string, RuleAction> = {
+  list: "paraphrase",
+  table: "keep",
+  figure: "keep", // caption only
+  quote: "paraphrase",
+  footnote: "drop",
+  epigraph: "drop",
+};
+
+export const STRUCTURE_RULES = {
+  /** Passages above this are split at topic shifts. */
+  maxPassageWords: 2500,
+  /** Passages below this are combined with a neighbour. */
+  minPassageWords: 300,
+  topicWindowTokens: 3500,
+  shortParagraphWords: 40,
+  groupMinWords: 60,
+  minChapters: 2,
+  maxChapterShare: 0.5,
+  maxModelSplitShare: 0.25,
+  blockingWarnings: [
+    "no-toc-no-headings",
+    "too-few-chapters",
+    "one-chapter-dominates",
+    "too-much-model-splitting",
+    "extraction-errors",
+  ],
+};
+
+/** Tokens of earlier summaries given to each step as background. */
+export const CARRIED_CONTEXT_BUDGET = 1500;
+
+/** The "longer than its source" check ignores sources shorter than this many words. */
+export const LONGER_THAN_SOURCE_MIN_WORDS = 10;
 
 export interface Target {
   minSentences?: number;
@@ -80,9 +62,9 @@ export interface Target {
 }
 
 export interface Targets {
-  essence: Record<LengthPref, Target>;
-  digest: Record<LengthPref, Target>;
-  abridged: Record<LengthPref, Target>;
+  essence: { standard: Target };
+  digest: { standard: Target };
+  abridged: { standard: Target };
   /** Abridged word targets are "about"; the check allows this much slack. */
   abridgedWordTolerance: number;
 }
@@ -93,8 +75,9 @@ export function loadTargets(): Targets {
   return cachedTargets;
 }
 
-export function targetFor(settings: Settings, level: Level): Target {
-  return loadTargets()[level][settings.lengthPreference[level]];
+/** The length target for a level: the app's standard length. */
+export function targetFor(level: Level): Target {
+  return loadTargets()[level].standard;
 }
 
 /** EPUB `epub:type` landmarks that mark front or back matter with no argument of its own. */

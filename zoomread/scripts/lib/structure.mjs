@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { abridgedItems } from "./items.mjs";
                                                            
 import { fill, loadPrompt } from "./promptfiles.mjs";
-import { SKIP_TITLES, SKIP_TYPES, defaultSettings } from "./settings.mjs";
+import { SKIP_TITLES, SKIP_TYPES, STRUCTURE_RULES, defaultSettings } from "./settings.mjs";
                                               
 import {
   appendJsonl,
@@ -62,7 +62,7 @@ const WEIGHT                         = { strong: 3, clear: 2, weak: 1 };
 
 // ------------------------------------------------------------------ skippable chapters
 
-export function skippableReason(ch             , settings          )                     {
+export function skippableReason(ch             )                     {
   if (ch.landmark && SKIP_TYPES.has(ch.landmark)) return `EPUB landmark "${ch.landmark}"`;
   const title = ch.title.replace(/^[\dIVXLC.:\s-]+(?=[A-Za-z])/, "").trim();
   if (SKIP_TITLES.some((re) => re.test(ch.title.trim()) || re.test(title))) return `title "${ch.title}"`;
@@ -74,7 +74,7 @@ export function skippableReason(ch             , settings          )            
     range: `${ch.id}-p0001..p${pad(Math.max(ch.blocks.length, 1), 4)}`,
     groups: [],
   };
-  if (ch.blocks.length && abridgedItems(ch, probe, settings).items.length === 0) {
+  if (ch.blocks.length && abridgedItems(ch, probe).items.length === 0) {
     return "nothing in it is left to summarize after the content rules";
   }
   return undefined;
@@ -187,7 +187,7 @@ function topicRequestsFor(
 )                                                                                    {
   const blocks = ch.blocks;
   const key = `${ch.id}-p${pad(piece.start + 1, 4)}`;
-  const wins = windowsOf(blocks, piece, settings.structureRules.topicWindowTokens);
+  const wins = windowsOf(blocks, piece, STRUCTURE_RULES.topicWindowTokens);
   const requests                 = [];
   const shifts          = [];
   const invalid           = [];
@@ -352,7 +352,7 @@ function groupsFor(blocks         , start        , end        , short        , g
                                                                             
 
 export function runStructure(dir        , book          , settings          )                  {
-  const rules = settings.structureRules;
+  const rules = STRUCTURE_RULES;
   const logEntries        = [];
   const log = (type        , message        , extra                          = {}) =>
     logEntries.push({ id: `log-s${pad(logEntries.length + 1, 4)}`, at: nowIso(), type, message, ...extra });
@@ -369,7 +369,7 @@ export function runStructure(dir        , book          , settings          )   
   for (const ch of book.chapters) {
     const words = ch.blocks.reduce((a, b) => a + countWords(b.text), 0);
     chapterWords.set(ch.id, words);
-    const reason = skippableReason(ch, settings);
+    const reason = skippableReason(ch);
     if (reason) {
       layout.set(ch.id, { skip: reason, pieces: [] });
       continue;

@@ -6,7 +6,7 @@ These follow the ZoomRead app's sample book so the two outputs can be compared, 
 <book folder>/
   source.epub         copy of the input
   book.json           the Original: chapters → blocks (id, type, text, html). Written once by `extract`.
-  plan.json           the editable plan: settings + structure (chapters, passages, paragraph groups) + warnings.
+  plan.json           the plan: `language`, `guidance`, `model` + structure (chapters, passages, paragraph groups) + warnings.
                       `approvedAt` is set by `approve`.
   log.jsonl           one JSON object per event (structure decisions, checks, redos, longer-by-choice,
                       inputs read, carried-context ids, counts, trace fallbacks, coverage, dropped content)
@@ -34,5 +34,5 @@ Every summary item has `trace: {refs, fallback}`: block range (Abridged), Abridg
 ## Differences from the app, on purpose
 
 - No plan versions and no reuse across versions: `plan.json` is a single plan.
-- Passages are one whole call each (no 25-item cap) and Digest/Essence read the whole Original they cover (`originalFit` in `plan.json` can restore the local-model limits).
+- Passages are one whole call each (no 25-item cap) and Digest/Essence always read the whole Original they cover.
 - The model is whatever model runs the session; record it in `plan.json` → `model`.

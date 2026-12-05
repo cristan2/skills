@@ -19,7 +19,7 @@ import {
   saveRecord,
 } from "./records.ts";
 import type { StepRecord, SummaryItem } from "./records.ts";
-import type { Settings } from "./settings.ts";
+import { LONGER_THAN_SOURCE_MIN_WORDS } from "./settings.ts";
 import type { Plan } from "./structure.ts";
 import { appendJsonl, countWords, nowIso, readJson, splitSentences, writeJson, writeText } from "./util.ts";
 
@@ -81,7 +81,7 @@ function stepsOf(l: Loaded, chapterIndex: number): StepDef[] {
   const ch = l.book.chapters.find((c) => c.id === pc.id)!;
   const out: StepDef[] = [];
   pc.passages.forEach((p, pi) => {
-    if (!abridgedItems(ch, p, l.plan as Settings).items.length) return;
+    if (!abridgedItems(ch, p).items.length) return;
     out.push({ stepId: abridgedStepId(p.id), level: "abridged", passageIndex: pi });
     out.push({ stepId: digestStepId(p.id), level: "digest", passageIndex: pi });
   });
@@ -134,7 +134,7 @@ export function next(dir: string, onlyChapter?: string): Record<string, unknown>
     }
     if (def.level === "abridged") {
       const passage = pc.passages[def.passageIndex as number] as PlanPassage;
-      const items = abridgedItems(ch, passage, l.plan as Settings);
+      const items = abridgedItems(ch, passage);
       if (!items.items.some((i) => i.mode === "model")) {
         // Everything is kept as is: no model call needed.
         finishAbridged(l, target, def, {}, {}, [], 1, {
@@ -213,16 +213,15 @@ function numbersSource(l: Loaded, p: Pending, itemId?: string): string {
   if (p.level === "essence") return allText(ch.blocks);
   const passage = pc.passages[p.passageIndex as number] as PlanPassage;
   if (p.level === "digest") return allText(passageBlocks(ch, passage));
-  const item = abridgedItems(ch, passage, l.plan as Settings).items.find((i) => i.id === itemId);
+  const item = abridgedItems(ch, passage).items.find((i) => i.id === itemId);
   return item ? allText(item.blocks) : "";
 }
 
 function acceptAbridged(l: Loaded, p: Pending, answer: any): Record<string, unknown> {
-  const settings = l.plan as Settings;
   const pc = l.plan.chapters[p.chapterIndex] as PlanChapter;
   const ch = l.book.chapters.find((c) => c.id === pc.id)!;
   const passage = pc.passages[p.passageIndex as number] as PlanPassage;
-  const all = abridgedItems(ch, passage, settings).items;
+  const all = abridgedItems(ch, passage).items;
   const byId = new Map(all.map((i) => [i.id, i]));
   const entries: any[] = Array.isArray(answer?.items) ? answer.items : [];
   const given = new Map<string, any>();
@@ -240,9 +239,9 @@ function acceptAbridged(l: Loaded, p: Pending, answer: any): Record<string, unkn
       continue;
     }
     const whyLonger = typeof e.why_longer === "string" && e.why_longer.trim() ? e.why_longer.trim() : undefined;
-    const j = judgeAbridged(text, settings);
+    const j = judgeAbridged(text);
     const sourceWords = countWords(item.text);
-    if (longerThanSource(j.words, sourceWords, settings.longerThanSourceMinWords)) {
+    if (longerThanSource(j.words, sourceWords, LONGER_THAN_SOURCE_MIN_WORDS)) {
       problems.push({ check: "longer-than-source", itemId: id, message: `the sentence (${j.words} words) is not shorter than its source (${sourceWords} words)` });
     }
     if (j.overTarget && !whyLonger) {
@@ -303,11 +302,10 @@ function finishAbridged(
   results?: Record<string, { over?: boolean }>,
   p?: Pending,
 ): Record<string, unknown> {
-  const settings = l.plan as Settings;
   const pc = l.plan.chapters[chapterIndex] as PlanChapter;
   const ch = l.book.chapters.find((c) => c.id === pc.id)!;
   const passage = pc.passages[def.passageIndex as number] as PlanPassage;
-  const { items: src, dropped } = abridgedItems(ch, passage, settings);
+  const { items: src, dropped } = abridgedItems(ch, passage);
   const items: SummaryItem[] = [];
   let words = 0;
   let sentences = 0;
@@ -363,7 +361,6 @@ function finishAbridged(
 // ------------------------------------------------------------------ Digest and Essence
 
 function acceptParagraph(l: Loaded, p: Pending, answer: any): Record<string, unknown> {
-  const settings = l.plan as Settings;
   const level = p.level as "digest" | "essence";
   const pc = l.plan.chapters[p.chapterIndex] as PlanChapter;
   const problems: Problem[] = [];
@@ -375,9 +372,9 @@ function acceptParagraph(l: Loaded, p: Pending, answer: any): Record<string, unk
   if (!sentences.length) {
     problems.push({ check: answer === undefined ? "bad-answer" : "empty", message: answer === undefined ? "the answer was not valid JSON in the required shape" : "no sentences were given" });
   } else {
-    const j = judgeParagraph(level, sentences.map((s) => s.text), settings);
+    const j = judgeParagraph(level, sentences.map((s) => s.text));
     if (j.overTarget && !whyLonger) problems.push({ check: "over-length", message: `${j.sentences} sentences is over the length target, with no why_longer reason` });
-    if (longerThanSource(j.words, p.built.sourceWords, settings.longerThanSourceMinWords)) {
+    if (longerThanSource(j.words, p.built.sourceWords, LONGER_THAN_SOURCE_MIN_WORDS)) {
       problems.push({ check: "longer-than-source", message: `the summary (${j.words} words) is not shorter than the ${level === "digest" ? "Abridged sentences" : "Digests"} it is built from (${p.built.sourceWords} words)` });
     }
     const src = numbersSource(l, p);

@@ -5,7 +5,7 @@ import { abridgedItems, originalText, passageBlocks } from "./items.mjs";
                                                                          
 import { fill, fingerprint, loadPrompt } from "./promptfiles.mjs";
 import { abridgedStepId, buildCarriedContext, digestStepId, loadRecord } from "./records.mjs";
-import { loadTargets } from "./settings.mjs";
+import { CONTENT_RULES, targetFor } from "./settings.mjs";
                                                              
                                            
 import { countWords, languageName } from "./util.mjs";
@@ -59,11 +59,11 @@ const RULE_TEXT                                         = {
   },
 };
 
-function contentRulesFor(types             , settings          )         {
+function contentRulesFor(types             )         {
   const lines           = [];
   for (const t of ["list", "table", "figure", "quote", "footnote", "epigraph"]) {
     if (!types.has(t)) continue;
-    const action = settings.contentRules[t] ?? "paraphrase";
+    const action = CONTENT_RULES[t] ?? "paraphrase";
     const line = RULE_TEXT[t]?.[action];
     if (line) lines.push("- " + line);
   }
@@ -90,11 +90,11 @@ function assemble(
   const settings = c.plan            ;
   const rulesTpl = loadPrompt("rules.md");
   const levelTpl = loadPrompt(`levels/${level}.md`);
-  const target = loadTargets()[level][settings.lengthPreference[level]];
+  const target = targetFor(level);
   const rules = fill(rulesTpl, { language: languageName(settings.language) });
   const levelText = fill(levelTpl, {
     length: lengthPhrase(level, target),
-    contentRules: contentRulesFor(types, settings) || "(No special content types in this source.)",
+    contentRules: contentRulesFor(types) || "(No special content types in this source.)",
   });
   const carried = buildCarriedContext(c.dir, c.plan, c.book.title, c.chapterIndex, c.passageIndex);
   const parts           = [`# ${title}`, "## Rules", rules, levelText];
@@ -139,7 +139,7 @@ function chapterAndPassage(c        )                                           
 export function buildAbridged(c        , onlyIds           )                                          {
   const { ch, pc, passage } = chapterAndPassage(c);
   const p = passage               ;
-  const all = abridgedItems(ch, p, c.plan            ).items;
+  const all = abridgedItems(ch, p).items;
   const items = all.filter((i) => i.mode === "model" && (!onlyIds || onlyIds.includes(i.id)));
   const types = new Set(items.flatMap((i) => i.blocks.map((b) => b.type)));
   const lines = items.map((i) => {
@@ -167,7 +167,6 @@ export function buildAbridged(c        , onlyIds           )                    
 export function buildDigest(c        )              {
   const { ch, pc, passage } = chapterAndPassage(c);
   const p = passage               ;
-  const settings = c.plan            ;
   const rec = loadRecord(c.dir, abridgedStepId(p.id));
   const sentences = (rec?.items ?? []).filter((i) => !i.notSummarized);
   const labels                         = {};
@@ -176,22 +175,20 @@ export function buildDigest(c        )              {
     return `A${i + 1}: ${s.text}`;
   });
   const blocks          = passageBlocks(ch, p);
-  const original = originalText(blocks, settings);
-  const limit = settings.originalFit.digestMaxWords;
-  const include = limit === null || countWords(original) <= limit;
-  const types = new Set(blocks.filter((b) => settings.contentRules[b.type] !== "drop" && b.type !== "paragraph" && b.type !== "heading").map((b) => b.type));
+  const original = originalText(blocks);
+  const types = new Set(blocks.filter((b) => CONTENT_RULES[b.type] !== "drop" && b.type !== "paragraph" && b.type !== "heading").map((b) => b.type));
   const title = `Digest — ${c.book.title} — ${pc.title}${p.sectionTitle ? " — " + p.sectionTitle : ""} (passage ${p.id})`;
   const sourceMd = [
     "### Abridged sentences of this passage",
     lines.join("\n"),
-    include ? "### The passage's original text (for accuracy)\n\n" + original : "(The original text is not included for this passage; rely on the Abridged sentences.)",
+    "### The passage's original text (for accuracy)\n\n" + original,
   ].join("\n\n");
   const a = assemble("digest", c, types, sourceMd, title);
   return {
     text: a.text,
     labels,
     inputs: sentences.map((s) => s.id),
-    originalIncluded: include,
+    originalIncluded: true,
     carried: a.carried,
     fingerprint: a.fp,
     sourceWords: sentences.reduce((s, i) => s + countWords(i.text), 0),
@@ -203,7 +200,6 @@ export function buildDigest(c        )              {
 
 export function buildEssence(c        )              {
   const { ch, pc } = chapterAndPassage(c);
-  const settings = c.plan            ;
   const labels                         = {};
   const lines           = [];
   const inputs           = [];
@@ -219,22 +215,20 @@ export function buildEssence(c        )              {
     lines.push(`P${n}${p.sectionTitle ? ` (${p.sectionTitle})` : ""}: ${body}`);
     inputs.push(...d.items.map((i) => i.id));
   }
-  const original = originalText(ch.blocks, settings);
-  const limit = settings.originalFit.essenceMaxWords;
-  const include = limit === null || countWords(original) <= limit;
-  const types = new Set(ch.blocks.filter((b) => settings.contentRules[b.type] !== "drop" && b.type !== "paragraph" && b.type !== "heading").map((b) => b.type));
+  const original = originalText(ch.blocks);
+  const types = new Set(ch.blocks.filter((b) => CONTENT_RULES[b.type] !== "drop" && b.type !== "paragraph" && b.type !== "heading").map((b) => b.type));
   const title = `Essence — ${c.book.title} — ${pc.title}`;
   const sourceMd = [
     "### The chapter's Digests, one per passage",
     lines.join("\n\n"),
-    include ? "### The chapter's original text (for accuracy)\n\n" + original : "(The original text is not included for this chapter; rely on the Digests.)",
+    "### The chapter's original text (for accuracy)\n\n" + original,
   ].join("\n\n");
   const a = assemble("essence", c, types, sourceMd, title);
   return {
     text: a.text,
     labels,
     inputs,
-    originalIncluded: include,
+    originalIncluded: true,
     carried: a.carried,
     fingerprint: a.fp,
     sourceWords: digestWords,

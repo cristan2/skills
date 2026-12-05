@@ -1,6 +1,6 @@
 // Automatic checks run right after each generation. They read the same targets the prompts use.
-import { loadTargets } from "./settings.ts";
-import type { Level, Settings } from "./settings.ts";
+import { loadTargets, targetFor } from "./settings.ts";
+import type { Level } from "./settings.ts";
 import { countWords, splitSentences } from "./util.ts";
 
 export interface Problem {
@@ -37,9 +37,9 @@ export interface LengthJudgement {
 }
 
 /** Abridged: one item's text against its target. */
-export function judgeAbridged(text: string, settings: Settings): LengthJudgement {
+export function judgeAbridged(text: string): LengthJudgement {
   const t = loadTargets();
-  const target = t.abridged[settings.lengthPreference.abridged];
+  const target = targetFor("abridged");
   const words = countWords(text);
   const sentences = splitSentences(text).length;
   const overWords = target.maxWords != null && words > target.maxWords * t.abridgedWordTolerance;
@@ -47,8 +47,8 @@ export function judgeAbridged(text: string, settings: Settings): LengthJudgement
 }
 
 /** Digest or Essence: all sentences of one summary against its target. */
-export function judgeParagraph(level: Exclude<Level, "abridged">, texts: string[], settings: Settings): LengthJudgement {
-  const target = loadTargets()[level][settings.lengthPreference[level]];
+export function judgeParagraph(level: Exclude<Level, "abridged">, texts: string[]): LengthJudgement {
+  const target = targetFor(level);
   const words = texts.reduce((a, s) => a + countWords(s), 0);
   const sentences = texts.reduce((a, s) => a + Math.max(1, splitSentences(s).length), 0);
   return { words, sentences, overTarget: sentences > target.maxSentences };

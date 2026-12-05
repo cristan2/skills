@@ -1,77 +1,59 @@
-// Defaults for plan.json, the length targets, and the word lists the structure rules use.
+// plan.json defaults, the fixed rules (the app's defaults), the length targets, and the word lists the structure rules use.
 import { join } from "node:path";
 import { readJson, skillRoot } from "./util.mjs";
 
                                                       
-                                                           
                                                         
 export const RULED_TYPES = ["list", "table", "figure", "quote", "footnote", "epigraph"]         ;
 
+/** What plan.json holds besides the structure. Everything else is fixed in code below. */
                            
                    
-                                              
-                                           
+                                                                                        
                    
-                            
-                            
-                              
-                                
-                          
-                        
-                            
-                               
-                               
-    
-                   
-                               
-     
-                                                                                            
-                                                                                                 
-                                                                                     
-     
-                                                                                 
-                                                                                         
-                                   
                                                                             
                 
  
 
 export function defaultSettings(language        )           {
-  return {
-    language,
-    lengthPreference: { essence: "standard", digest: "standard", abridged: "standard" },
-    contentRules: {
-      list: "paraphrase",
-      table: "keep",
-      figure: "keep",
-      quote: "paraphrase",
-      footnote: "drop",
-      epigraph: "drop",
-    },
-    structureRules: {
-      maxPassageWords: 2500,
-      minPassageWords: 300,
-      topicWindowTokens: 3500,
-      shortParagraphWords: 40,
-      groupMinWords: 60,
-      minChapters: 2,
-      maxChapterShare: 0.5,
-      maxModelSplitShare: 0.25,
-      blockingWarnings: [
-        "no-toc-no-headings",
-        "too-few-chapters",
-        "one-chapter-dominates",
-        "too-much-model-splitting",
-        "extraction-errors",
-      ],
-    },
-    guidance: "",
-    carriedContextBudget: 1500,
-    originalFit: { digestMaxWords: null, essenceMaxWords: null },
-    longerThanSourceMinWords: 10,
-    model: "",
-  };
+  return { language, guidance: "", model: "" };
 }
+
+/** What happens to each content type. Keep and drop are code behaviour; paraphrase is the model's. */
+export const CONTENT_RULES                             = {
+  list: "paraphrase",
+  table: "keep",
+  figure: "keep", // caption only
+  quote: "paraphrase",
+  footnote: "drop",
+  epigraph: "drop",
+};
+
+export const STRUCTURE_RULES = {
+  /** Passages above this are split at topic shifts. */
+  maxPassageWords: 2500,
+  /** Passages below this are combined with a neighbour. */
+  minPassageWords: 300,
+  topicWindowTokens: 3500,
+  shortParagraphWords: 40,
+  groupMinWords: 60,
+  minChapters: 2,
+  maxChapterShare: 0.5,
+  maxModelSplitShare: 0.25,
+  blockingWarnings: [
+    "no-toc-no-headings",
+    "too-few-chapters",
+    "one-chapter-dominates",
+    "too-much-model-splitting",
+    "extraction-errors",
+  ],
+};
+
+/** Tokens of earlier summaries given to each step as background. */
+export const CARRIED_CONTEXT_BUDGET = 1500;
+
+/** The "longer than its source" check ignores sources shorter than this many words. */
+export const LONGER_THAN_SOURCE_MIN_WORDS = 10;
 
                          
                         
@@ -80,9 +62,9 @@ export function defaultSettings(language        )           {
  
 
                           
-                                      
-                                     
-                                       
+                                
+                               
+                                 
                                                                              
                                 
  
@@ -93,8 +75,9 @@ export function loadTargets()          {
   return cachedTargets;
 }
 
-export function targetFor(settings          , level       )         {
-  return loadTargets()[level][settings.lengthPreference[level]];
+/** The length target for a level: the app's standard length. */
+export function targetFor(level       )         {
+  return loadTargets()[level].standard;
 }
 
 /** EPUB `epub:type` landmarks that mark front or back matter with no argument of its own. */

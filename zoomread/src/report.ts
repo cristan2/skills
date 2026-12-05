@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { PlanChapter } from "./items.ts";
 import type { StepRecord } from "./records.ts";
+import { CARRIED_CONTEXT_BUDGET } from "./settings.ts";
 import type { Plan } from "./structure.ts";
 import { countWords, readJson, readJsonl, skillRoot, writeText } from "./util.ts";
 
@@ -50,7 +51,7 @@ export function buildNotes(dir: string): string {
 
   const lines: string[] = [];
   lines.push(`# ZoomRead notes — ${book.title}`, "");
-  lines.push(`Model: ${plan.model || "(not recorded: set \"model\" in plan.json)"} · length preference: essence ${plan.lengthPreference.essence}, digest ${plan.lengthPreference.digest}, abridged ${plan.lengthPreference.abridged} · original fits: digest ${plan.originalFit.digestMaxWords ?? "always"}, essence ${plan.originalFit.essenceMaxWords ?? "always"} · carried-context budget ${plan.carriedContextBudget} tokens`, "");
+  lines.push(`Model: ${plan.model || "(not recorded: set \"model\" in plan.json)"} · carried-context budget ${CARRIED_CONTEXT_BUDGET} tokens`, "");
   lines.push(`Chapters summarized: ${doneChapters.length} of ${live.length} (${plan.chapters.length - live.length} skippable). Original words in the summarized chapters: ${originalWords}.`, "");
 
   lines.push("## Size per level", "", "| Level | Summaries | Items or sentences | Words | Avg words per item | Avg sentences per summary | Share of the Original |", "|---|---|---|---|---|---|---|");
@@ -73,7 +74,7 @@ export function buildNotes(dir: string): string {
   lines.push(`- Trace fallbacks: ${count("trace-fallback")}`);
   lines.push(`- Coverage notes (source items no sentence draws on): ${count("coverage")}`);
   lines.push(`- Dropped content blocks (content rules): ${count("dropped-content")}`);
-  lines.push(`- Carried context: average ${avg(ctx.reduce((a, r) => a + r.carriedContextTokens, 0), ctx.length)} tokens of a ${plan.carriedContextBudget} budget`);
+  lines.push(`- Carried context: average ${avg(ctx.reduce((a, r) => a + r.carriedContextTokens, 0), ctx.length)} tokens of a ${CARRIED_CONTEXT_BUDGET} budget`);
   lines.push(`- Steps that read the Original: ${recs.filter((r) => r.originalIncluded).length} of ${recs.length}`, "");
 
   const first: string[] = [];

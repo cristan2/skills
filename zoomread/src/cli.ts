@@ -125,7 +125,7 @@ function main(argv: string[]): void {
       const w = bc.blocks.reduce((a, b) => a + countWords(b.text), 0);
       lines.push(`${c.id}  ${c.title}${c.part ? ` [${c.part}]` : ""}  (${w} words)${c.skippable ? `  SKIPPABLE: ${c.skippableReason}` : ""}`);
       for (const p of c.passages) {
-        const items = abridgedItems(bc, p, l.plan);
+        const items = abridgedItems(bc, p);
         lines.push(`    ${p.id}  ${p.range}${p.sectionTitle ? `  "${p.sectionTitle}"` : ""}${p.groups.length ? `  groups: ${p.groups.length}` : ""}${p.topicLabel ? `  topic: ${p.topicLabel}` : ""}  → ${items.items.length} Abridged item(s)`);
       }
     }

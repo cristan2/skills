@@ -6,7 +6,7 @@ import type { Block, BookChapter, BookFile } from "./extract.ts";
 import { abridgedItems } from "./items.ts";
 import type { PlanChapter, PlanPassage } from "./items.ts";
 import { fill, loadPrompt } from "./promptfiles.ts";
-import { SKIP_TITLES, SKIP_TYPES, defaultSettings } from "./settings.ts";
+import { SKIP_TITLES, SKIP_TYPES, STRUCTURE_RULES, defaultSettings } from "./settings.ts";
 import type { Settings } from "./settings.ts";
 import {
   appendJsonl,
@@ -62,7 +62,7 @@ const WEIGHT: Record<string, number> = { strong: 3, clear: 2, weak: 1 };
 
 // ------------------------------------------------------------------ skippable chapters
 
-export function skippableReason(ch: BookChapter, settings: Settings): string | undefined {
+export function skippableReason(ch: BookChapter): string | undefined {
   if (ch.landmark && SKIP_TYPES.has(ch.landmark)) return `EPUB landmark "${ch.landmark}"`;
   const title = ch.title.replace(/^[\dIVXLC.:\s-]+(?=[A-Za-z])/, "").trim();
   if (SKIP_TITLES.some((re) => re.test(ch.title.trim()) || re.test(title))) return `title "${ch.title}"`;
@@ -74,7 +74,7 @@ export function skippableReason(ch: BookChapter, settings: Settings): string | u
     range: `${ch.id}-p0001..p${pad(Math.max(ch.blocks.length, 1), 4)}`,
     groups: [],
   };
-  if (ch.blocks.length && abridgedItems(ch, probe, settings).items.length === 0) {
+  if (ch.blocks.length && abridgedItems(ch, probe).items.length === 0) {
     return "nothing in it is left to summarize after the content rules";
   }
   return undefined;
@@ -187,7 +187,7 @@ function topicRequestsFor(
 ): { requests: TopicRequest[]; shifts: Shift[]; missing: number; invalid: string[] } {
   const blocks = ch.blocks;
   const key = `${ch.id}-p${pad(piece.start + 1, 4)}`;
-  const wins = windowsOf(blocks, piece, settings.structureRules.topicWindowTokens);
+  const wins = windowsOf(blocks, piece, STRUCTURE_RULES.topicWindowTokens);
   const requests: TopicRequest[] = [];
   const shifts: Shift[] = [];
   const invalid: string[] = [];
@@ -352,7 +352,7 @@ export type StructureResult =
   | { status: "plan-written"; plan: Plan; summary: Record<string, number> };
 
 export function runStructure(dir: string, book: BookFile, settings: Settings): StructureResult {
-  const rules = settings.structureRules;
+  const rules = STRUCTURE_RULES;
   const logEntries: any[] = [];
   const log = (type: string, message: string, extra: Record<string, unknown> = {}) =>
     logEntries.push({ id: `log-s${pad(logEntries.length + 1, 4)}`, at: nowIso(), type, message, ...extra });
@@ -369,7 +369,7 @@ export function runStructure(dir: string, book: BookFile, settings: Settings): S
   for (const ch of book.chapters) {
     const words = ch.blocks.reduce((a, b) => a + countWords(b.text), 0);
     chapterWords.set(ch.id, words);
-    const reason = skippableReason(ch, settings);
+    const reason = skippableReason(ch);
     if (reason) {
       layout.set(ch.id, { skip: reason, pieces: [] });
       continue;
