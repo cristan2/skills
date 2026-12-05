@@ -26,7 +26,7 @@ The book folder (default `./library/books/<id>`) holds all state, so you can sto
 3. **Plan review: the one stop.** Run `zr outline <dir>` and show the user, in one message:
    - the chapters to summarize, with their word counts, and the skippable chapters with their reasons;
    - every warning. Explain a `[BLOCKING]` one in plain words;
-   - a rough cost: each chapter is one call that reads the chapter (about 1.4 tokens per word) plus a few thousand tokens of rules and context, and writes about a third of the chapter's words. Add the subagent's own overhead per chapter, and say the total is an estimate;
+   - a rough cost: budget about 30,000 tokens per chapter (the subagent's own overhead, the rules and the carried context) plus about 10 tokens per word of the chapter, then add the book overview (one small call). Give the total for the chapters to summarize and say it is an estimate. Measured once: in the first real pilot, a 3,000-word chapter with one redo took about 62,000 subagent tokens;
    - an offer: generate the whole book now, or the first chapter as a pilot first.
 
    They may edit `plan.json` before saying go (`guidance`, `model`, or `"skippable": true` on a chapter); do not edit it for them unless asked. On their go, run `zr approve <dir>`. If there is a blocking warning, approve only if they explicitly accept it, with `--accept-warnings`.
