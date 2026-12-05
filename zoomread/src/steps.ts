@@ -2,15 +2,19 @@
 // answer and saves it. Chapters run strictly in reading order. The answer holds the Abridged of every
 // passage, then the Digest of every passage, then the Essence; `accept` saves each part as its own
 // record under work/steps/ and assembles summaries/cNN.json from them.
+//
+// Checks run on the whole chapter answer. If any part fails, there is one redo that asks only for
+// the failed parts, with the reasons. Then each part keeps the better of its two versions, and a part
+// still failing is logged as "check failed". Invalid trace labels fall back with no redo.
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describeProblems, longerThanSource, measure, missingNumbers, parseAnswer } from "./checks.ts";
 import type { Problem } from "./checks.ts";
 import type { BookChapter, BookFile } from "./extract.ts";
 import { abridgedItems, allText, passageBlocks } from "./items.ts";
-import type { PlanChapter, PlanPassage } from "./items.ts";
+import type { AbridgedItem, PlanChapter, PlanPassage } from "./items.ts";
 import { buildChapter, chapterPassages } from "./prompts.ts";
-import type { ChapterPrompt } from "./prompts.ts";
+import type { ChapterPrompt, Redo } from "./prompts.ts";
 import {
   abridgedStepId,
   chapterStepId,
@@ -35,6 +39,18 @@ export function load(dir: string): Loaded {
   return { dir, book: readJson(join(dir, "book.json")), plan: readJson(join(dir, "plan.json")) };
 }
 
+interface RawSentence {
+  text: string;
+  from: string[];
+}
+
+/** A chapter answer, parsed. Parts are keyed: `a:<item id>`, `d:<passage id>`, `e`. */
+interface Parts {
+  abridged: Record<string, string>;
+  digest: Record<string, RawSentence[]>;
+  essence?: RawSentence[];
+}
+
 interface Pending {
   stepId: string;
   chapterIndex: number;
@@ -44,6 +60,8 @@ interface Pending {
   passages: ChapterPrompt["passages"];
   fingerprint: ChapterPrompt["fingerprint"];
   carried: ChapterPrompt["carried"];
+  /** After a failed first attempt: what it gave, and which parts the redo asks for. */
+  first?: { parts: Parts; problems: Record<string, string[]>; failing: string[] };
 }
 
 const PLACEHOLDER = "(not summarized: see the Original)";
@@ -134,24 +152,20 @@ function stepInfo(p: Pending): Record<string, unknown> {
   };
 }
 
-function startStep(l: Loaded, chapterIndex: number, attempt: number): Record<string, unknown> {
+function startStep(l: Loaded, chapterIndex: number, attempt: number, first?: Pending["first"], redo?: Redo): Record<string, unknown> {
   const { pc } = chapterOf(l, chapterIndex);
   const stepId = chapterStepId(pc.id);
   const answerFile = join(l.dir, "work", "answers", `${stepId}.a${attempt}.json`);
   const promptFile = join(l.dir, "work", "prompts", `${stepId}.a${attempt}.md`);
-  const built = buildChapter({ dir: l.dir, book: l.book, plan: l.plan, chapterIndex, answerFile });
+  const built = buildChapter({ dir: l.dir, book: l.book, plan: l.plan, chapterIndex, answerFile, ...(redo ? { redo } : {}) });
   writeText(promptFile, built.text);
   const p: Pending = { stepId, chapterIndex, attempt, promptFile, answerFile, passages: built.passages, fingerprint: built.fingerprint, carried: built.carried };
+  if (first) p.first = first;
   writeJson(pendingFile(l.dir, stepId), p);
   return stepInfo(p);
 }
 
-// ------------------------------------------------------------------ accept
-
-interface RawSentence {
-  text: string;
-  from: string[];
-}
+// ------------------------------------------------------------------ parsing and checks
 
 function sentencesOf(raw: unknown): RawSentence[] {
   const list: any[] = Array.isArray(raw) ? raw : [];
@@ -161,6 +175,131 @@ function sentencesOf(raw: unknown): RawSentence[] {
 }
 
 const bare = (id: string) => id.replace(/^a:/, "");
+
+/** Reads an answer into parts. Ids not asked for come back as `extras`. */
+function parseParts(answer: any, p: Pending): { parts: Parts; extras: string[] } {
+  const asked = new Set(p.passages.flatMap((x) => x.modelItems));
+  const parts: Parts = { abridged: {}, digest: {} };
+  const extras: string[] = [];
+  for (const e of Array.isArray(answer.abridged) ? answer.abridged : []) {
+    if (!e || typeof e.id !== "string" || typeof e.text !== "string" || !e.text.trim()) continue;
+    const id = bare(e.id.trim());
+    if (asked.has(id)) parts.abridged[id] = e.text.trim();
+    else extras.push(id);
+  }
+  for (const d of Array.isArray(answer.digest) ? answer.digest : []) {
+    if (!d || typeof d.passage !== "string") continue;
+    const s = sentencesOf(d.sentences);
+    if (s.length) parts.digest[d.passage.trim()] = s;
+  }
+  const e = sentencesOf(answer.essence);
+  if (e.length) parts.essence = e;
+  return { parts, extras };
+}
+
+interface ChapterView {
+  pc: PlanChapter;
+  ch: BookChapter;
+  passages: { passage: PlanPassage; items: AbridgedItem[]; dropped: ReturnType<typeof abridgedItems>["dropped"] }[];
+}
+
+function viewOf(l: Loaded, p: Pending): ChapterView {
+  const { pc, ch } = chapterOf(l, p.chapterIndex);
+  return {
+    pc,
+    ch,
+    passages: p.passages.map((pp) => {
+      const passage = pc.passages.find((x) => x.id === pp.id) as PlanPassage;
+      const r = abridgedItems(ch, passage);
+      return { passage, items: r.items, dropped: r.dropped };
+    }),
+  };
+}
+
+const words = (texts: string[]) => texts.reduce((a, t) => a + countWords(t), 0);
+
+/** The Abridged text of a passage as the Digest reads it: kept items plus the entries given. */
+function abridgedTexts(v: ChapterView["passages"][number], parts: Parts): string[] {
+  return v.items.map((i) => (i.mode === "verbatim" ? i.text : parts.abridged[i.id])).filter((t): t is string => !!t);
+}
+
+/** Every check that can trigger the redo, per part. A part with no problems is absent. */
+function checkParts(v: ChapterView, parts: Parts): Record<string, Problem[]> {
+  const out: Record<string, Problem[]> = {};
+  const add = (key: string, pr: Problem) => (out[key] ??= []).push(pr);
+  const digestTexts: string[] = [];
+  for (const x of v.passages) {
+    for (const it of x.items) {
+      if (it.mode !== "model") continue;
+      const key = `a:${it.id}`;
+      const text = parts.abridged[it.id];
+      if (!text) {
+        add(key, { check: "missing", itemId: it.id, message: "no Abridged entry was given for this item" });
+        continue;
+      }
+      const w = measure([text]).words;
+      const src = countWords(it.text);
+      if (longerThanSource(w, src, LONGER_THAN_SOURCE_MIN_WORDS)) add(key, { check: "longer-than-source", itemId: it.id, message: `the entry (${w} words) is not shorter than its source (${src} words)` });
+      const bad = missingNumbers(text, allText(it.blocks));
+      if (bad.length) add(key, { check: "number", itemId: it.id, message: `the number(s) ${bad.join(", ")} do not appear in the source paragraph` });
+    }
+    const key = `d:${x.passage.id}`;
+    const sentences = parts.digest[x.passage.id];
+    if (!sentences) {
+      add(key, { check: "missing", message: `no Digest was given for passage ${x.passage.id}` });
+      continue;
+    }
+    const texts = sentences.map((s) => s.text);
+    digestTexts.push(...texts);
+    const w = measure(texts).words;
+    const src = words(abridgedTexts(x, parts));
+    if (longerThanSource(w, src, LONGER_THAN_SOURCE_MIN_WORDS)) add(key, { check: "longer-than-source", message: `the Digest of ${x.passage.id} (${w} words) is not shorter than the passage's Abridged entries (${src} words)` });
+    const original = allText(passageBlocks(v.ch, x.passage));
+    for (const t of texts) {
+      const bad = missingNumbers(t, original);
+      if (bad.length) add(key, { check: "number", message: `the Digest of ${x.passage.id}: the number(s) ${bad.join(", ")} in "${t.slice(0, 50)}…" do not appear in the passage` });
+    }
+  }
+  if (!parts.essence) add("e", { check: "missing", message: "no Essence was given" });
+  else {
+    const texts = parts.essence.map((s) => s.text);
+    const w = measure(texts).words;
+    const src = words(digestTexts);
+    if (longerThanSource(w, src, LONGER_THAN_SOURCE_MIN_WORDS)) add("e", { check: "longer-than-source", message: `the Essence (${w} words) is not shorter than the Digests (${src} words)` });
+    const original = allText(v.ch.blocks);
+    for (const t of texts) {
+      const bad = missingNumbers(t, original);
+      if (bad.length) add("e", { check: "number", message: `the Essence: the number(s) ${bad.join(", ")} in "${t.slice(0, 50)}…" do not appear in the chapter` });
+    }
+  }
+  return out;
+}
+
+const getPart = (parts: Parts, key: string): unknown =>
+  key === "e" ? parts.essence : key.startsWith("a:") ? parts.abridged[key.slice(2)] : parts.digest[key.slice(2)];
+
+function setPart(parts: Parts, key: string, value: unknown): void {
+  if (key === "e") {
+    if (value) parts.essence = value as RawSentence[];
+    else delete parts.essence;
+  } else if (key.startsWith("a:")) {
+    if (value) parts.abridged[key.slice(2)] = value as string;
+    else delete parts.abridged[key.slice(2)];
+  } else if (value) parts.digest[key.slice(2)] = value as RawSentence[];
+  else delete parts.digest[key.slice(2)];
+}
+
+/** How bad a part's problems are: missing outweighs any number of other problems. */
+const badness = (problems: { check: string }[] | string[] | undefined) =>
+  (problems ?? []).reduce((a: number, pr: { check: string } | string) => a + (typeof pr === "string" ? (pr.startsWith("missing:") ? 1000 : 1) : pr.check === "missing" ? 1000 : 1), 0);
+
+const tag = (problems: Problem[]) => problems.map((pr) => `${pr.check}: ${pr.message}`);
+
+function partName(key: string): string {
+  return key === "e" ? "the Essence" : key.startsWith("a:") ? `Abridged ${key.slice(2)}` : `the Digest of ${key.slice(2)}`;
+}
+
+// ------------------------------------------------------------------ accept
 
 export function accept(dir: string, stepId: string): Record<string, unknown> {
   const l = load(dir);
@@ -174,156 +313,157 @@ export function accept(dir: string, stepId: string): Record<string, unknown> {
   } catch {
     answer = undefined;
   }
-  if (!answer || typeof answer !== "object" || !Array.isArray(answer.abridged)) {
+  if (!answer || typeof answer !== "object" || Array.isArray(answer) || (!p.first && !Array.isArray(answer.abridged))) {
     return {
       result: "error",
       message: `The answer is not valid JSON in the required shape (an object with "abridged", "digest" and "essence"). Rewrite ${p.answerFile} and run accept again; this is not a redo.`,
     };
   }
+  const v = viewOf(l, p);
+  const { parts, extras } = parseParts(answer, p);
+  if (extras.length) log(l, "check", `Ignored ${extras.length} Abridged id(s) the model was not asked for.`, { chapterId: v.pc.id, details: { extras } });
 
-  const { pc, ch } = chapterOf(l, p.chapterIndex);
+  if (!p.first) {
+    const problems = checkParts(v, parts);
+    const failing = Object.keys(problems);
+    if (!failing.length) return finish(l, p, v, parts, 1);
+    // Abridged problems already name their item id; the others get the part's name.
+    const notes = failing.flatMap((k) => describeProblems(problems[k] as Problem[]).map((n) => (k.startsWith("a:") ? `Abridged ${n}` : n)));
+    log(l, "check", `Chapter check failed for ${failing.length} part(s); one redo.`, { chapterId: v.pc.id, details: { problems: notes } });
+    const info = startStep(
+      l,
+      p.chapterIndex,
+      2,
+      { parts, problems: Object.fromEntries(failing.map((k) => [k, tag(problems[k] as Problem[])])), failing },
+      { notes, firstAnswer: JSON.stringify(answer, null, 1), parts: failing.map(partName) },
+    );
+    return { result: "redo", stepId: p.stepId, failing: failing.length, problems: notes, ...info };
+  }
+
+  // The redo: each failed part keeps the better of its two versions.
+  const merged: Parts = structuredClone(p.first.parts);
+  for (const k of p.first.failing) {
+    const second = getPart(parts, k);
+    if (second) setPart(merged, k, second);
+  }
+  const second = checkParts(v, merged);
+  const final: Parts = structuredClone(merged);
+  for (const k of p.first.failing) {
+    if (!getPart(parts, k) || badness(second[k]) > badness(p.first.problems[k])) setPart(final, k, getPart(p.first.parts, k));
+  }
+  log(l, "regeneration", `Chapter redone once for ${p.first.failing.length} part(s).`, { chapterId: v.pc.id });
+  return finish(l, p, v, final, 2);
+}
+
+/** Saves the final parts as records, with failed checks marked and placeholders for missing parts. */
+function finish(l: Loaded, p: Pending, v: ChapterView, parts: Parts, attempts: number): Record<string, unknown> {
+  const problems = checkParts(v, parts);
   const common = {
-    attempts: p.attempt,
+    attempts,
     fingerprint: p.fingerprint,
     originalIncluded: true,
     carriedContext: p.carried.ids,
     carriedContextTokens: p.carried.tokens,
   };
-  let failed = 0;
+  const checkFailed = (key: string, where: Record<string, unknown>): string[] | undefined => {
+    const pr = (problems[key] ?? []).filter((x) => x.check !== "missing");
+    if (!pr.length) return undefined;
+    const notes = describeProblems(pr);
+    log(l, "check", `Check failed${attempts > 1 ? " after the redo, kept the better version" : ""}: ${notes.join("; ")}`, { ...where, details: { problems: notes, status: "check failed" } });
+    return notes;
+  };
   const missing: string[] = [];
+  for (const key of Object.keys(problems)) if (problems[key]!.some((x) => x.check === "missing")) missing.push(key);
+  let failed = 0;
 
-  // Abridged entries, by item id, from the whole chapter.
-  const given = new Map<string, string>();
-  for (const e of answer.abridged as any[]) {
-    if (e && typeof e.id === "string" && typeof e.text === "string" && e.text.trim()) given.set(bare(e.id.trim()), e.text.trim());
-  }
-  const asked = new Set(p.passages.flatMap((x) => x.modelItems));
-  const extras = [...given.keys()].filter((id) => !asked.has(id));
-  if (extras.length) log(l, "check", `Ignored ${extras.length} Abridged id(s) the model was not asked for.`, { chapterId: pc.id, details: { extras } });
-
-  const digestByPassage = new Map<string, RawSentence[]>();
-  for (const d of Array.isArray(answer.digest) ? answer.digest : []) {
-    if (d && typeof d.passage === "string") digestByPassage.set(d.passage.trim(), sentencesOf(d.sentences));
-  }
-
-  const essenceSources: string[] = [];
-  for (const pp of p.passages) {
-    const passage = pc.passages.find((x) => x.id === pp.id) as PlanPassage;
-    const where = { chapterId: pc.id, passageId: passage.id };
-    const { items: src, dropped } = abridgedItems(ch, passage);
-
-    // ---- Abridged
-    const items: SummaryItem[] = src.map((it) => {
+  const digestTexts: string[] = [];
+  for (const x of v.passages) {
+    const { passage } = x;
+    const where = { chapterId: v.pc.id, passageId: passage.id };
+    const items: SummaryItem[] = x.items.map((it) => {
       const id = `a:${it.id}`;
-      if (it.mode === "verbatim") return { id, text: it.text, trace: { refs: [it.id], fallback: false }, covers: it.id, verbatim: true };
-      const text = given.get(it.id);
-      if (!text) {
-        missing.push(it.id);
-        return { id, text: PLACEHOLDER, trace: { refs: [it.id], fallback: false }, covers: it.id, notSummarized: true };
-      }
-      const s: SummaryItem = { id, text, trace: { refs: [it.id], fallback: false }, covers: it.id };
-      const problems: Problem[] = [];
-      const j = measure([text]);
-      const sourceWords = countWords(it.text);
-      if (longerThanSource(j.words, sourceWords, LONGER_THAN_SOURCE_MIN_WORDS)) {
-        problems.push({ check: "longer-than-source", itemId: it.id, message: `the entry (${j.words} words) is not shorter than its source (${sourceWords} words)` });
-      }
-      const bad = missingNumbers(text, allText(it.blocks));
-      if (bad.length) problems.push({ check: "number", itemId: it.id, message: `the number(s) ${bad.join(", ")} do not appear in the source paragraph` });
-      if (problems.length) {
-        s.checkFailed = describeProblems(problems);
+      const trace = { refs: [it.id], fallback: false };
+      if (it.mode === "verbatim") return { id, text: it.text, trace, covers: it.id, verbatim: true };
+      const text = parts.abridged[it.id];
+      if (!text) return { id, text: PLACEHOLDER, trace, covers: it.id, notSummarized: true };
+      const s: SummaryItem = { id, text, trace, covers: it.id };
+      const cf = checkFailed(id, { ...where, itemId: it.id });
+      if (cf) {
+        s.checkFailed = cf;
         failed++;
-        log(l, "check", `Check failed: ${s.checkFailed.join("; ")}`, { ...where, itemId: it.id, details: { problems: s.checkFailed, status: "check failed" } });
       }
       return s;
     });
-    const aWords = items.reduce((a, i) => a + countWords(i.text), 0);
+    const aWords = words(items.map((i) => i.text));
     saveRecord(l.dir, {
       stepId: abridgedStepId(passage.id),
       level: "abridged",
-      chapterId: pc.id,
+      chapterId: v.pc.id,
       passageId: passage.id,
       items,
       ...common,
-      inputs: pp.modelItems,
-      counts: { words: aWords, sentences: items.reduce((a, i) => a + splitSentences(i.text).length, 0), sourceWords: src.reduce((a, i) => a + countWords(i.text), 0) },
+      inputs: x.items.filter((i) => i.mode === "model").map((i) => i.id),
+      counts: { words: aWords, sentences: items.reduce((a, i) => a + splitSentences(i.text).length, 0), sourceWords: words(x.items.map((i) => i.text)) },
       doneAt: nowIso(),
     });
-    for (const d of dropped) log(l, "dropped-content", `${d.type} block ${d.id} left out of Abridged (${d.reason}).`, { ...where, itemId: d.id });
+    for (const d of x.dropped) log(l, "dropped-content", `${d.type} block ${d.id} left out of Abridged (${d.reason}).`, { ...where, itemId: d.id });
     log(l, "counts", `Abridged: ${items.length} item(s), ${aWords} words.`, { ...where, details: { items: items.length, words: aWords } });
 
-    // ---- Digest
-    const refIds = new Set(items.map((i) => i.id));
-    const sourceWords = items.filter((i) => !i.notSummarized).reduce((a, i) => a + countWords(i.text), 0);
-    const rec = paragraphRecord(l, "digest", digestByPassage.get(passage.id) ?? [], {
+    const refIds = items.map((i) => i.id);
+    const refSet = new Set(refIds);
+    const d = paragraphItems(l, "digest", parts.digest[passage.id], {
       idPrefix: `d:${passage.id}`,
-      mapRef: (lab) => (refIds.has(`a:${bare(lab)}`) ? `a:${bare(lab)}` : undefined),
-      fallbackRefs: [...refIds],
-      sourceWords,
-      sourceName: "the passage's Abridged entries",
-      numbersSource: allText(passageBlocks(ch, passage)),
+      mapRef: (lab) => (refSet.has(`a:${bare(lab)}`) ? `a:${bare(lab)}` : undefined),
+      fallbackRefs: refIds,
+      sourceWords: words(items.filter((i) => !i.notSummarized).map((i) => i.text)),
+      checkFailed: checkFailed(`d:${passage.id}`, where),
       where,
     });
-    if (rec.failed) failed++;
-    if (rec.placeholder) missing.push(`digest ${passage.id}`);
-    saveRecord(l.dir, { stepId: digestStepId(passage.id), level: "digest", chapterId: pc.id, passageId: passage.id, items: rec.items, ...common, inputs: [...refIds], counts: rec.counts, doneAt: nowIso() });
-    essenceSources.push(...rec.items.map((i) => i.text));
+    if (d.items[0]?.checkFailed) failed++;
+    saveRecord(l.dir, { stepId: digestStepId(passage.id), level: "digest", chapterId: v.pc.id, passageId: passage.id, items: d.items, ...common, inputs: refIds, counts: d.counts, doneAt: nowIso() });
+    digestTexts.push(...d.items.map((i) => i.text));
   }
 
-  // ---- Essence
-  const passageIds = new Set(p.passages.map((x) => x.id));
-  const where = { chapterId: pc.id };
-  const rec = paragraphRecord(l, "essence", sentencesOf(answer.essence), {
-    idPrefix: `e:${pc.id}`,
-    mapRef: (lab) => (passageIds.has(lab) ? lab : undefined),
-    fallbackRefs: [...passageIds],
-    sourceWords: essenceSources.reduce((a, t) => a + countWords(t), 0),
-    sourceName: "the Digests",
-    numbersSource: allText(ch.blocks),
+  const where = { chapterId: v.pc.id };
+  const passageIds = v.passages.map((x) => x.passage.id);
+  const pidSet = new Set(passageIds);
+  const e = paragraphItems(l, "essence", parts.essence, {
+    idPrefix: `e:${v.pc.id}`,
+    mapRef: (lab) => (pidSet.has(lab) ? lab : undefined),
+    fallbackRefs: passageIds,
+    sourceWords: words(digestTexts),
+    checkFailed: checkFailed("e", where),
     where,
   });
-  if (rec.failed) failed++;
-  if (rec.placeholder) missing.push("essence");
-  saveRecord(l.dir, { stepId: essenceStepId(pc.id), level: "essence", chapterId: pc.id, items: rec.items, ...common, inputs: [...passageIds], counts: rec.counts, doneAt: nowIso() });
+  if (e.items[0]?.checkFailed) failed++;
+  saveRecord(l.dir, { stepId: essenceStepId(v.pc.id), level: "essence", chapterId: v.pc.id, items: e.items, ...common, inputs: passageIds, counts: e.counts, doneAt: nowIso() });
 
-  log(l, "inputs-read", `Chapter step read ${p.passages.length} passage(s) of the Original.`, { ...where, details: { passages: [...passageIds] } });
+  log(l, "inputs-read", `Chapter step read ${passageIds.length} passage(s) of the Original.`, { ...where, details: { passages: passageIds } });
   log(l, "carried-context", `Carried context: ${p.carried.ids.length} item(s), ~${p.carried.tokens} tokens.`, { ...where, details: { ids: p.carried.ids, tokens: p.carried.tokens } });
-  for (const id of missing) log(l, "check", `Missing from the answer: placeholder written for ${id}.`, { ...where, details: { status: "check failed" } });
+  for (const key of missing) log(l, "check", `${partName(key)} is still missing${attempts > 1 ? " after the redo" : ""}: placeholder written.`, { ...where, details: { status: "check failed" } });
   try {
     unlinkSync(pendingFile(l.dir, p.stepId));
   } catch {}
   assembleChapter(l, p.chapterIndex);
-  return { result: "accepted", stepId: p.stepId, passages: p.passages.length, checkFailed: failed, missing: missing.length, nextHint: "Run `next` again." };
+  return { result: "accepted", stepId: p.stepId, passages: passageIds.length, redone: attempts > 1, checkFailed: failed, missing: missing.length, nextHint: "Run `next` again." };
 }
 
-/** Digest or Essence: sentences with traces, the checks, and a placeholder when nothing was given. */
-function paragraphRecord(
+/** Digest or Essence items with traces; a placeholder when nothing was given. */
+function paragraphItems(
   l: Loaded,
   level: "digest" | "essence",
-  given: RawSentence[],
+  given: RawSentence[] | undefined,
   o: {
     idPrefix: string;
     mapRef: (label: string) => string | undefined;
     fallbackRefs: string[];
     sourceWords: number;
-    sourceName: string;
-    numbersSource: string;
+    checkFailed: string[] | undefined;
     where: Record<string, unknown>;
   },
-): { items: SummaryItem[]; counts: StepRecord["counts"]; failed: boolean; placeholder: boolean } {
-  const placeholder = !given.length;
-  const sentences = placeholder ? [{ text: PLACEHOLDER, from: [] }] : given;
-  const problems: Problem[] = [];
-  if (!placeholder) {
-    const j = measure(sentences.map((s) => s.text));
-    if (longerThanSource(j.words, o.sourceWords, LONGER_THAN_SOURCE_MIN_WORDS)) {
-      problems.push({ check: "longer-than-source", message: `the ${level} (${j.words} words) is not shorter than ${o.sourceName} (${o.sourceWords} words)` });
-    }
-    for (const s of sentences) {
-      const bad = missingNumbers(s.text, o.numbersSource);
-      if (bad.length) problems.push({ check: "number", message: `the number(s) ${bad.join(", ")} in "${s.text.slice(0, 50)}…" do not appear in the original text` });
-    }
-  }
+): { items: SummaryItem[]; counts: StepRecord["counts"] } {
+  const placeholder = !given?.length;
+  const sentences = placeholder ? [{ text: PLACEHOLDER, from: [] }] : (given as RawSentence[]);
   const used = new Set<string>();
   const traceNotes: string[] = [];
   const items: SummaryItem[] = sentences.map((s, i) => {
@@ -332,15 +472,14 @@ function paragraphRecord(
     const fb = refs.length === 0;
     if (fb && !placeholder) traceNotes.push(`sentence ${i + 1}: ${s.from.length ? "invalid labels " + s.from.join(",") : "no labels"}`);
     const it: SummaryItem = { id: `${o.idPrefix}:${i + 1}`, text: s.text, trace: { refs: fb ? o.fallbackRefs : refs, fallback: fb } };
-    if (problems.length) it.checkFailed = describeProblems(problems);
+    if (o.checkFailed) it.checkFailed = o.checkFailed;
     return it;
   });
-  const words = items.reduce((a, i) => a + countWords(i.text), 0);
-  const counts = { words, sentences: items.reduce((a, i) => a + splitSentences(i.text).length, 0), sourceWords: o.sourceWords };
-  log(l, "counts", `${level}: ${items.length} sentence(s), ${words} words (source ${o.sourceWords} words).`, { ...o.where, details: counts });
-  if (problems.length) log(l, "check", `Check failed: ${describeProblems(problems).join("; ")}`, { ...o.where, details: { level, problems: describeProblems(problems), status: "check failed" } });
+  const w = words(items.map((i) => i.text));
+  const counts = { words: w, sentences: items.reduce((a, i) => a + splitSentences(i.text).length, 0), sourceWords: o.sourceWords };
+  log(l, "counts", `${level}: ${items.length} sentence(s), ${w} words (source ${o.sourceWords} words).`, { ...o.where, details: counts });
   if (traceNotes.length) log(l, "trace-fallback", `Trace fell back to the whole ${level === "digest" ? "passage" : "chapter"}: ${traceNotes.join("; ")}`, o.where);
   const unused = o.fallbackRefs.filter((id) => !used.has(id));
   if (!placeholder && unused.length) log(l, "coverage", `${unused.length} source item(s) no ${level} sentence draws on.`, { ...o.where, details: { unused } });
-  return { items, counts, failed: problems.length > 0, placeholder };
+  return { items, counts };
 }

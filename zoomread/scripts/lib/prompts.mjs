@@ -98,7 +98,25 @@ function passageSource(ch             , passage             , items             
   return lines.join("\n\n");
 }
 
-export function buildChapter(c                                                                                       )                {
+/** A redo: the first answer, what failed and why, and the parts to write again. */
+                       
+                  
+                      
+                  
+ 
+
+function redoSection(r      )           {
+  return [
+    "## Redo: only the parts that failed",
+    "Your first answer is below. These parts failed the checks:",
+    r.notes.map((n) => "- " + n).join("\n"),
+    `Write a new answer in the same format holding only these parts: ${r.parts.join(", ")}. Leave out every other part: the parts that passed are kept as they are.`,
+    "### Your first answer",
+    "```\n" + r.firstAnswer + "\n```",
+  ];
+}
+
+export function buildChapter(c                                                                                                    )                {
   const pc = c.plan.chapters[c.chapterIndex]               ;
   const ch = c.book.chapters.find((x) => x.id === pc.id)               ;
   const settings = c.plan            ;
@@ -116,6 +134,7 @@ export function buildChapter(c                                                  
     carried.text,
     `## Source: the chapter, ${passages.length} passage(s)`,
     ...passages.map((x) => passageSource(ch, x.passage, x.items)),
+    ...(c.redo ? redoSection(c.redo) : []),
     "## Where to write the answer",
     `Write the JSON answer to this file, and nowhere else: ${c.answerFile}`,
   ];

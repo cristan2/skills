@@ -54,7 +54,7 @@ Open `viewer.html` by double-click (no server needed). Click a sentence to open 
 | `zr outline <dir>` | Prints chapters, passages, skippable chapters and warnings for review. |
 | `zr approve <dir> [--accept-warnings]` | Marks the plan reviewed. Generation refuses to start before this. |
 | `zr next <dir> [--chapter cNN]` | Prepares the next chapter's step (one per chapter) and prints where its prompt and answer files go. |
-| `zr accept <dir> <stepId>` | Checks the chapter's answer file and saves it. Returns `accepted`, or `error` if the answer is not valid JSON (fix it and accept again). |
+| `zr accept <dir> <stepId>` | Checks the chapter's answer file. Returns `accepted`, `redo` with the failed parts (one redo per chapter), or `error` if the answer is not valid JSON (fix it and accept again). |
 | `zr status <dir>` | Progress per chapter. |
 | `zr report <dir>` | Rebuilds `viewer.html` and `report.md`; creates `notes.md` once. |
 
@@ -101,7 +101,7 @@ Source files in `src/`:
 - `zip.ts`, `html.ts`, `epub.ts`, `extract.ts`: read the EPUB into blocks with stable IDs.
 - `structure.ts`, `items.ts`: chapters, passages, paragraph groups and Abridged items.
 - `prompts.ts`, `promptfiles.ts`, `records.ts`: build each chapter's prompt, including the carried context, and the per-part records.
-- `steps.ts`, `checks.ts`: the next/accept loop, one step per chapter, and the checks.
+- `steps.ts`, `checks.ts`: the next/accept loop, one step per chapter, the checks and the one redo.
 - `report.ts`, `cli.ts`, `settings.ts`, `util.ts`: the viewer and report, the commands, the fixed rules and defaults, and helpers.
 
 ## What a book folder contains
@@ -113,13 +113,13 @@ Generated data lives outside the skill (default `./library/books/<id>`), and hol
 | `source.epub`, `book.json` | The input and the extracted Original (chapters, blocks with IDs). |
 | `plan.json` | Settings, structure and warnings. Editable until you approve. |
 | `summaries/cNN.json` | One file per chapter: Essence, and Digest and Abridged per passage, each item with its trace. |
-| `log.jsonl` | One event per line: structure decisions, checks, redos, "longer by choice", inputs read, carried-context IDs, counts, trace fallbacks. |
+| `log.jsonl` | One event per line: structure decisions, checks, redos, inputs read, carried-context IDs, counts, trace fallbacks. |
 | `viewer.html`, `report.md`, `notes.md` | The reader, the numbers per level and check statistics, and your checklist (never overwritten). |
 | `work/` | Chapter prompts and answers, the accepted records (Abridged and Digest per passage, Essence per chapter) and pending steps. |
 
 ## Checks and retries
 
-Right after each chapter's answer the scripts check: missing or extra Abridged IDs, a summary longer than its own source, and numbers written in digits that don't appear in the Original. A failed check is logged as "check failed" (the redo of failed parts is task 6 of `docs/REWORK.md`). A missing item, Digest or Essence becomes "(not summarized: see the Original)". Invalid trace labels fall back to the whole passage or chapter and are logged.
+Right after each chapter's answer the scripts check the whole answer: missing or extra Abridged items, a summary longer than its own source (a Digest longer than its passage's Abridged, an Essence longer than the Digests), and numbers written in digits that don't appear in the Original. If any part fails, there is one redo that asks only for the failed parts, with the reasons. Then each part keeps the better of its two versions, and a part still failing is logged as "check failed". A part still missing becomes "(not summarized: see the Original)". Invalid trace labels fall back to the whole passage or chapter and are logged, with no redo. Extra Abridged ids are ignored and logged.
 
 ## Developing
 

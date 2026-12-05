@@ -37,7 +37,7 @@ The book folder (default `./library/books/<id>`) holds all state, so you can sto
 > You are generating the summaries for chapter `<cNN>` of the ZoomRead book in `<dir>`.
 > 1. Run `node <skill>/scripts/zoomread.mjs next <dir> --chapter <cNN>`. If `status` is `chapter-done`, stop. If it is `blocked` or `error`, stop and report it.
 > 2. If `status` is `step`: read the whole `promptFile`, do exactly what it says, and write only the JSON answer to `answerFile`: the Abridged of every passage, then the Digest of every passage, then the Essence. Then run `... accept <dir> <stepId>`.
-> 3. If `accept` returns `error` because the answer is not valid JSON, fix the answer file and run `accept` again. If it returns `redo`, run `next` again (the new prompt names the problems) and answer again; only one redo is allowed.
+> 3. If `accept` returns `error` because the answer is not valid JSON, fix the answer file and run `accept` again. If it returns `redo`, run `next` again: the new prompt names the failed parts and why; answer with only those parts. Only one redo is allowed.
 >
 > Touch no files except answer files. Do not read the book, other chapters or the scripts. Finish with one line: passages done, redos, and any "check failed" or missing results.
 

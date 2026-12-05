@@ -8,7 +8,7 @@ These follow the ZoomRead app's sample book so the two outputs can be compared, 
   book.json           the Original: chapters → blocks (id, type, text, html). Written once by `extract`.
   plan.json           the plan: `language`, `guidance`, `model` + structure (chapters, passages, paragraph groups) + warnings.
                       `approvedAt` is set by `approve`.
-  log.jsonl           one JSON object per event (structure decisions, checks, redos, longer-by-choice,
+  log.jsonl           one JSON object per event (structure decisions, checks, redos,
                       inputs read, carried-context ids, counts, trace fallbacks, coverage, dropped content)
   summaries/cNN.json  per chapter: essence[], passages[{passageId, abridged[], digest[]}], status
   viewer.html         standalone four-panel reader (open by double-click)

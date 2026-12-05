@@ -67,10 +67,9 @@ export function buildNotes(dir        )         {
   const count = (type        , pred                      ) => log.filter((e) => e.type === type && (!pred || pred(e))).length;
   const ctx = recs.filter((r) => r.carriedContextTokens > 0);
   lines.push("## Checks and quality signals", "");
-  lines.push(`- Checks failed on the first try (one redo each): ${count("check", (e) => /one redo/.test(e.message))}`);
+  lines.push(`- Chapters whose first answer failed a check (one redo each): ${count("check", (e) => /one redo/.test(e.message))}`);
   lines.push(`- Redos: ${count("regeneration")}`);
-  lines.push(`- Still failing after the redo ("check failed"): ${count("check", (e) => e.details?.status === "check failed")}`);
-  lines.push(`- "Longer by choice": ${count("longer-by-choice")}`);
+  lines.push(`- Parts left with a failed check or missing ("check failed"): ${count("check", (e) => e.details?.status === "check failed")}`);
   lines.push(`- Trace fallbacks: ${count("trace-fallback")}`);
   lines.push(`- Coverage notes (source items no sentence draws on): ${count("coverage")}`);
   lines.push(`- Dropped content blocks (content rules): ${count("dropped-content")}`);

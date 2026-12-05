@@ -98,7 +98,25 @@ function passageSource(ch: BookChapter, passage: PlanPassage, items: AbridgedIte
   return lines.join("\n\n");
 }
 
-export function buildChapter(c: { dir: string; book: BookFile; plan: Plan; chapterIndex: number; answerFile: string }): ChapterPrompt {
+/** A redo: the first answer, what failed and why, and the parts to write again. */
+export interface Redo {
+  notes: string[];
+  firstAnswer: string;
+  parts: string[];
+}
+
+function redoSection(r: Redo): string[] {
+  return [
+    "## Redo: only the parts that failed",
+    "Your first answer is below. These parts failed the checks:",
+    r.notes.map((n) => "- " + n).join("\n"),
+    `Write a new answer in the same format holding only these parts: ${r.parts.join(", ")}. Leave out every other part: the parts that passed are kept as they are.`,
+    "### Your first answer",
+    "```\n" + r.firstAnswer + "\n```",
+  ];
+}
+
+export function buildChapter(c: { dir: string; book: BookFile; plan: Plan; chapterIndex: number; answerFile: string; redo?: Redo }): ChapterPrompt {
   const pc = c.plan.chapters[c.chapterIndex] as PlanChapter;
   const ch = c.book.chapters.find((x) => x.id === pc.id) as BookChapter;
   const settings = c.plan as Settings;
@@ -116,6 +134,7 @@ export function buildChapter(c: { dir: string; book: BookFile; plan: Plan; chapt
     carried.text,
     `## Source: the chapter, ${passages.length} passage(s)`,
     ...passages.map((x) => passageSource(ch, x.passage, x.items)),
+    ...(c.redo ? redoSection(c.redo) : []),
     "## Where to write the answer",
     `Write the JSON answer to this file, and nowhere else: ${c.answerFile}`,
   ];
