@@ -1,0 +1,19 @@
+{
+  "_comment": "The only place length targets are defined. The level instructions read them through placeholders and the checks read them directly. All values are starting points to tune.",
+  "essence": {
+    "shorter": { "minSentences": 2, "maxSentences": 3 },
+    "standard": { "minSentences": 3, "maxSentences": 5 },
+    "longer": { "minSentences": 5, "maxSentences": 8 }
+  },
+  "digest": {
+    "shorter": { "minSentences": 2, "maxSentences": 3 },
+    "standard": { "minSentences": 3, "maxSentences": 5 },
+    "longer": { "minSentences": 5, "maxSentences": 8 }
+  },
+  "abridged": {
+    "shorter": { "minSentences": 1, "maxSentences": 1, "maxWords": 15 },
+    "standard": { "minSentences": 1, "maxSentences": 1, "maxWords": 25 },
+    "longer": { "minSentences": 1, "maxSentences": 2, "maxWords": null }
+  },
+  "abridgedWordTolerance": 1.2
+}
