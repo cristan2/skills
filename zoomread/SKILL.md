@@ -18,20 +18,22 @@ Needs Node 20 or later. The command is `node <skill folder>/scripts/zoomread.mjs
 
 ## Flow
 
-The book folder (default `./library/books/<id>`) holds all state, so you can stop and resume at any point. When asked to continue, run `zr status <dir>` and pick up at the first step below that is not done.
+The book folder (default `./library/books/<id>`) holds all state, so you can stop and resume at any point. When asked to continue, run `zr status <dir>` and pick up at the first step below that is not done. There is **one stop**, the plan review in step 3. Once the user has said go, run to the end without asking again.
 
-1. **Extract.** `zr extract <book.epub>`. Show the user the title, chapter count, word count and any `issues`.
+1. **Extract.** `zr extract <book.epub>`. Tell the user the title, chapter count, word count and any `issues`, and go on.
 2. **Structure.** `zr structure <dir>` (add `--guidance "..."` if the user gave a note about emphasis, and `--model "<your model name>"` so the report records it).
-   - If it returns `needs-topic-shifts`, some long chapters have no subheadings. There is one request per long section, each with a `promptFile` and an `answerFile`. Answer every request (write only the JSON the prompt asks for). They are independent; with many requests, hand batches to subagents. Then run `zr structure <dir>` again, with the same `--guidance` and `--model` flags, until it returns `plan-written`.
-3. **Plan review. Stop and ask the user.**
-   - Run `zr outline <dir>` and show the chapters, skippable chapters (with reasons), passages and warnings.
-   - A warning marked `[BLOCKING]` must be shown and explained in plain words; approve only if the user agrees, with `--accept-warnings`.
-   - The user may edit `plan.json`: `guidance`, `model`, or mark a chapter `"skippable": true`. Do not edit it for them unless asked.
-   - When they approve: `zr approve <dir>`.
-4. **Pilot.** Generate only the first non-skippable chapter (step 5 for one chapter), run `zr report <dir>`, then stop. Tell the user to open `viewer.html`, judge it against `notes.md`, and say whether to adjust `prompts/` or the guidance before the whole book. If anything changes, redo the pilot chapter: delete that chapter's files under `work/steps/` (`cNN-*` and `cNN.essence.json`), `work/pending/` and `summaries/`, with the user's OK.
-5. **Generate, one subagent per chapter, strictly one after another in reading order.** Use `zr next <dir>` to see which chapter is next. Start the subagent with the brief below, wait for it to finish, run `zr report <dir>`, then start the next chapter. Keep your own context small: do not read prompt files or answers yourself.
-6. **Book overview.** After the last chapter, `next` returns the `overview` step. Answer it the same way (read the `promptFile`, write the JSON to `answerFile`, then `zr accept <dir> overview`; on `redo`, run `next` and answer again). It is one small prompt, so you may answer it yourself.
-7. **Finish.** When `next` says `all-done`, run `zr report <dir>` once more. Tell the user where `viewer.html`, `report.md` and `notes.md` are, and give the headline numbers from `report.md`.
+   - If it returns `needs-topic-shifts`, some long sections have no subheadings. There is one request per long section, each with a `promptFile` and an `answerFile`. Answer every request (write only the JSON the prompt asks for). They are independent; with many requests, hand batches to subagents. Then run `zr structure <dir>` again, with the same `--guidance` and `--model` flags, until it returns `plan-written`.
+3. **Plan review: the one stop.** Run `zr outline <dir>` and show the user, in one message:
+   - the chapters to summarize, with their word counts, and the skippable chapters with their reasons;
+   - every warning. Explain a `[BLOCKING]` one in plain words;
+   - a rough cost: each chapter is one call that reads the chapter (about 1.4 tokens per word) plus a few thousand tokens of rules and context, and writes about a third of the chapter's words. Add the subagent's own overhead per chapter, and say the total is an estimate;
+   - an offer: generate the whole book now, or the first chapter as a pilot first.
+
+   They may edit `plan.json` before saying go (`guidance`, `model`, or `"skippable": true` on a chapter); do not edit it for them unless asked. On their go, run `zr approve <dir>`. If there is a blocking warning, approve only if they explicitly accept it, with `--accept-warnings`.
+4. **Generate, one subagent per chapter, strictly one after another in reading order.** Use `zr next <dir>` to see which chapter is next. Start the subagent with the brief below, wait for it to finish, run `zr report <dir>`, then start the next chapter. Keep your own context small: do not read prompt files or answers yourself.
+   - If the user chose the pilot, stop after the first chapter: run `zr report <dir>`, tell them to open `viewer.html` and judge it against `notes.md`, and ask whether to go on or adjust `prompts/overrides.md` or the guidance first. If anything changes, redo the pilot chapter: delete its files under `work/steps/` (`cNN-*` and `cNN.essence.json`), `work/pending/` and `summaries/`, with the user's OK.
+5. **Book overview.** After the last chapter, `next` returns the `overview` step. Answer it the same way (read the `promptFile`, write the JSON to `answerFile`, then `zr accept <dir> overview`; on `redo`, run `next` and answer again). It is one small prompt, so you may answer it yourself.
+6. **Finish.** When `next` says `all-done`, run `zr report <dir>` once more. Tell the user where `viewer.html`, `report.md` and `notes.md` are, and give the headline numbers from `report.md`.
 
 ## Subagent brief (one per chapter)
 

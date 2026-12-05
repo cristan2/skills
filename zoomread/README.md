@@ -11,7 +11,7 @@ Fast-read a non-fiction EPUB by reading each part of it at one of four compactio
 
 Every summary sentence has a **trace** back to what it came from, and a standalone four-panel viewer (`viewer.html`) lets you click through them.
 
-Scripts do everything deterministic (extraction, structure, prompt building, checks). Claude, and subagents it starts, only write the summaries from prompt files the scripts prepare. The original requirements are in `docs/history/`; the rework under way is planned in `docs/REWORK.md`.
+Scripts do everything deterministic (extraction, structure, prompt building, checks). Claude, and subagents it starts, only write the summaries from prompt files the scripts prepare. The original requirements are in `docs/history/`; the rework that simplified the skill is recorded in `docs/REWORK.md`.
 
 ## Requirements
 
@@ -30,18 +30,17 @@ The skill is the `zoomread` folder. Make Claude Code see it by copying or linkin
 
 In Claude Code, ask for it in plain words, for example: "Run ZoomRead on `C:\books\my-book.epub`". Claude follows [SKILL.md](SKILL.md). The steps, and where you are involved:
 
-1. **Extract.** Reads the EPUB into `book.json` and shows you the title, chapter count, word count and any problems.
+1. **Extract.** Reads the EPUB into `book.json` and tells you the title, chapter count, word count and any problems.
 2. **Structure.** Decides chapters, passages (sections, split at topic shifts when a section is over ~2,500 words, combined when under ~300), paragraph groups and skippable chapters (contents, copyright, notes, index and so on). Long sections with no subheadings need one model call each to find topic shifts first.
-3. **Plan review. You decide here.** Claude shows the outline. Warnings marked blocking (for example "too much of the book needed model-based splitting") need your OK before anything is generated. You may edit `plan.json` first (see [The plan](#the-plan)).
-4. **Pilot.** Only the first chapter is generated. Open `viewer.html`, fill in `notes.md`, and say whether to adjust the prompts or the guidance before the whole book.
-5. **Full run.** One subagent per chapter, strictly one after another in reading order, so each chapter sees summaries of what came before. After the last chapter, one more step writes the book overview from all the Essences; the viewer shows it as "Book" at the top of the chapter list.
-6. **Result.** `viewer.html` to read, `report.md` for the numbers, `notes.md` for your judgement.
+3. **Plan review: the one stop.** Claude shows the outline, the skippable chapters, the warnings and a rough token cost, and offers either the whole book or a pilot chapter first. Nothing is generated before your OK. A warning marked blocking (for example "too much of the book needed model-based splitting") needs you to accept it explicitly. You may edit `plan.json` first (see [The plan](#the-plan)).
+4. **Full run.** If you chose the pilot, Claude stops after the first chapter so you can open `viewer.html`, fill in `notes.md`, and say whether to adjust `prompts/overrides.md` or the guidance. Otherwise it runs to the end without asking again: one subagent per chapter, strictly one after another in reading order, so each chapter sees summaries of what came before. After the last chapter, one more step writes the book overview from all the Essences; the viewer shows it as "Book" at the top of the chapter list.
+5. **Result.** `viewer.html` to read, `report.md` for the numbers, `notes.md` for your judgement.
 
 Runs are **resumable**. If you stop, ask Claude to continue; it looks at `status` and picks up at the first unfinished step.
 
 ### Reading the viewer
 
-Open `viewer.html` by double-click (no server needed). Click a sentence to open the next panel to the right, scrolled to its source. Click a panel's title to collapse it. "Scroll together by passage" lines the panels up. Skippable chapters appear in the Original only. The last chapter you opened is remembered in the browser.
+Open `viewer.html` by double-click (no server needed). Click a sentence to open the next panel to the right, scrolled to its source. Click a panel's title to collapse it. "Scroll together by passage" lines the panels up. Skippable chapters appear in the Original only. "Book", at the top of the chapter list, shows the book overview in the Essence panel. The last chapter you opened is remembered in the browser.
 
 ## Using the command line directly
 
@@ -62,7 +61,7 @@ The generation loop for one chapter is: `next` → read the prompt file → writ
 
 ## The plan
 
-`plan.json` in the book folder holds the structure and a few fields you can edit after the plan review:
+`plan.json` in the book folder holds the structure and a few fields you can edit at the plan review, before you say go:
 
 | Key | Effect |
 |---|---|
@@ -111,7 +110,7 @@ Generated data lives outside the skill (default `./library/books/<id>`), and hol
 | File | Contents |
 |---|---|
 | `source.epub`, `book.json` | The input and the extracted Original (chapters, blocks with IDs). |
-| `plan.json` | Settings, structure and warnings. Editable until you approve. |
+| `plan.json` | Guidance, model, structure and warnings. Edit it at the plan review, before you say go. |
 | `summaries/cNN.json` | One file per chapter: Essence, and Digest and Abridged per passage, each item with its trace. |
 | `summaries/overview.json` | The book overview: a few paragraphs about the whole book, written after the last chapter. |
 | `log.jsonl` | One event per line: structure decisions, checks, redos, inputs read, carried-context IDs, counts, trace fallbacks. |
@@ -124,4 +123,4 @@ Right after each chapter's answer the scripts check the whole answer: missing or
 
 ## Developing
 
-Edit `src/*.ts`, then run `node build.mjs` to regenerate `scripts/`. Keep to erasable TypeScript (no enums or parameter properties), since the build only strips types. There is no automated test suite yet; the skill was checked on two public-domain EPUBs (Russell, Mill) with a stand-in answerer, and the pilot chapter was run for real.
+Edit `src/*.ts`, then run `node build.mjs` to regenerate `scripts/`. Keep to erasable TypeScript (no enums or parameter properties), since the build only strips types. There is no automated test suite yet. Testing is by manual runs on the public-domain EPUBs in the ZoomRead app's `fixtures/epub/` (Russell, Mill). The first build ran a pilot chapter for real; the reworked skill has so far been checked only with a mechanical stand-in answerer, which exercises `accept`, the redo and the fallbacks without a model.

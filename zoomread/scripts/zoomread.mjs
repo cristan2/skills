@@ -111,8 +111,8 @@ function main(argv          )       {
       summary: res.summary,
       warnings: res.plan.warnings,
       next: res.plan.warnings.some((w) => w.blocking)
-        ? "There are blocking warnings: show them to the user and ask before approving."
-        : `outline ${dir}, review with the user, then approve ${dir}`,
+        ? `The one stop: outline ${dir} and show it with the warnings and a rough cost. There are blocking warnings: approve only if the user explicitly accepts them (--accept-warnings).`
+        : `The one stop: outline ${dir} and show it with the warnings and a rough cost, then approve ${dir} on the user's go (whole book, or a pilot chapter first).`,
     });
   }
 
