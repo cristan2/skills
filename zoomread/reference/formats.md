@@ -11,6 +11,8 @@ These follow the ZoomRead app's sample book so the two outputs can be compared, 
   log.jsonl           one JSON object per event (structure decisions, checks, redos,
                       inputs read, carried-context ids, counts, trace fallbacks, coverage, dropped content)
   summaries/cNN.json  per chapter: essence[], passages[{passageId, abridged[], digest[]}], status
+  summaries/overview.json  the book overview: paragraphs[{id: o:<n>, text}], status, attempts, inputs
+                      (the Essence ids it was written from), counts
   viewer.html         standalone four-panel reader (open by double-click)
   report.md           numbers per level and check statistics (rebuilt by `report`)
   notes.md            the reader's checklist; created once, never overwritten

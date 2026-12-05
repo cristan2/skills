@@ -13,7 +13,7 @@ import type { Problem } from "./checks.ts";
 import type { BookChapter, BookFile } from "./extract.ts";
 import { abridgedItems, allText, passageBlocks } from "./items.ts";
 import type { AbridgedItem, PlanChapter, PlanPassage } from "./items.ts";
-import { buildChapter, chapterPassages } from "./prompts.ts";
+import { buildChapter, buildOverview, chapterPassages } from "./prompts.ts";
 import type { ChapterPrompt, Redo } from "./prompts.ts";
 import {
   abridgedStepId,
@@ -128,7 +128,7 @@ export function next(dir: string, onlyChapter?: string): Record<string, unknown>
     if (blocker !== undefined) return { status: "blocked", waitingFor: (l.plan.chapters[blocker] as PlanChapter).id, note: "Chapters are generated strictly in reading order." };
   } else {
     target = live.find((i) => !chapterDone(l, i)) ?? -1;
-    if (target < 0) return { status: "all-done" };
+    if (target < 0) return nextOverview(l, live);
   }
   const { pc } = chapterOf(l, target);
   if (chapterDone(l, target)) {
@@ -141,7 +141,7 @@ export function next(dir: string, onlyChapter?: string): Record<string, unknown>
   return startStep(l, target, 1);
 }
 
-function stepInfo(p: Pending): Record<string, unknown> {
+function stepInfo(p: Pick<Pending, "stepId" | "attempt" | "promptFile" | "answerFile">): Record<string, unknown> {
   return {
     status: "step",
     stepId: p.stepId,
@@ -303,6 +303,7 @@ function partName(key: string): string {
 
 export function accept(dir: string, stepId: string): Record<string, unknown> {
   const l = load(dir);
+  if (stepId === OVERVIEW) return acceptOverview(l);
   const pf = pendingFile(dir, stepId);
   if (!existsSync(pf)) return { result: "error", message: `No pending step ${stepId}. Run \`next\` first.` };
   const p = readJson(pf) as Pending;
@@ -472,6 +473,7 @@ function paragraphItems(
     const fb = refs.length === 0;
     if (fb && !placeholder) traceNotes.push(`sentence ${i + 1}: ${s.from.length ? "invalid labels " + s.from.join(",") : "no labels"}`);
     const it: SummaryItem = { id: `${o.idPrefix}:${i + 1}`, text: s.text, trace: { refs: fb ? o.fallbackRefs : refs, fallback: fb } };
+    if (placeholder) it.notSummarized = true;
     if (o.checkFailed) it.checkFailed = o.checkFailed;
     return it;
   });
@@ -482,4 +484,117 @@ function paragraphItems(
   const unused = o.fallbackRefs.filter((id) => !used.has(id));
   if (!placeholder && unused.length) log(l, "coverage", `${unused.length} source item(s) no ${level} sentence draws on.`, { ...o.where, details: { unused } });
   return { items, counts };
+}
+
+// ------------------------------------------------------------------ book overview
+
+const OVERVIEW = "overview";
+const overviewFile = (dir: string) => join(dir, "summaries", "overview.json");
+
+interface OverviewPending {
+  stepId: string;
+  attempt: number;
+  promptFile: string;
+  answerFile: string;
+  fingerprint: { rules: string; level: string };
+  inputs: string[];
+  /** After a failed first attempt: its paragraphs and problems. */
+  first?: { paragraphs: string[]; problems: string[] };
+}
+
+/** The Essences of the summarized chapters, in reading order, without placeholders. */
+function essencesOf(l: Loaded, live: number[]): { title: string; text: string; ids: string[] }[] {
+  return live
+    .map((i) => {
+      const pc = l.plan.chapters[i] as PlanChapter;
+      const items = (loadRecord(l.dir, essenceStepId(pc.id))?.items ?? []).filter((it) => !it.notSummarized);
+      return { title: pc.title, text: items.map((it) => it.text).join(" "), ids: items.map((it) => it.id) };
+    })
+    .filter((e) => e.text);
+}
+
+function nextOverview(l: Loaded, live: number[]): Record<string, unknown> {
+  if (existsSync(overviewFile(l.dir))) return { status: "all-done" };
+  const pf = pendingFile(l.dir, OVERVIEW);
+  if (existsSync(pf)) return stepInfo(readJson(pf));
+  if (!essencesOf(l, live).length) return { status: "all-done", note: "No Essences to build a book overview from." };
+  return startOverview(l, live, 1);
+}
+
+function startOverview(l: Loaded, live: number[], attempt: number, first?: OverviewPending["first"]): Record<string, unknown> {
+  const answerFile = join(l.dir, "work", "answers", `${OVERVIEW}.a${attempt}.json`);
+  const promptFile = join(l.dir, "work", "prompts", `${OVERVIEW}.a${attempt}.md`);
+  const essences = essencesOf(l, live);
+  const built = buildOverview({ book: l.book, plan: l.plan, essences, answerFile, ...(first ? { redoNotes: first.problems } : {}) });
+  writeText(promptFile, built.text);
+  const p: OverviewPending = { stepId: OVERVIEW, attempt, promptFile, answerFile, fingerprint: built.fingerprint, inputs: essences.flatMap((e) => e.ids) };
+  if (first) p.first = first;
+  writeJson(pendingFile(l.dir, OVERVIEW), p);
+  return { ...stepInfo(p), level: "overview" };
+}
+
+function overviewProblems(paragraphs: string[], original: string): string[] {
+  if (!paragraphs.length) return ["missing: no paragraphs were given"];
+  const out: string[] = [];
+  for (const t of paragraphs) {
+    const bad = missingNumbers(t, original);
+    if (bad.length) out.push(`number: the number(s) ${bad.join(", ")} in "${t.slice(0, 50)}…" do not appear in the book`);
+  }
+  return out;
+}
+
+function acceptOverview(l: Loaded): Record<string, unknown> {
+  const pf = pendingFile(l.dir, OVERVIEW);
+  if (!existsSync(pf)) return { result: "error", message: "No pending overview step. Run `next` first." };
+  const p = readJson(pf) as OverviewPending;
+  if (!existsSync(p.answerFile)) return { result: "error", message: `The answer file does not exist yet: ${p.answerFile}` };
+  let answer: any;
+  try {
+    answer = parseAnswer(readFileSync(p.answerFile, "utf8"));
+  } catch {
+    answer = undefined;
+  }
+  if (!answer || typeof answer !== "object" || !Array.isArray(answer.paragraphs)) {
+    return { result: "error", message: `The answer is not valid JSON in the required shape (an object with "paragraphs"). Rewrite ${p.answerFile} and run accept again; this is not a redo.` };
+  }
+  const live = liveChapters(l);
+  const original = live.map((i) => allText(chapterOf(l, i).ch.blocks)).join("\n");
+  let paragraphs: string[] = answer.paragraphs.filter((t: unknown) => typeof t === "string" && t.trim()).map((t: string) => t.trim());
+  let problems = overviewProblems(paragraphs, original);
+  const where = { details: { level: "overview" } };
+  if (problems.length && !p.first) {
+    log(l, "check", `Book overview check failed; one redo.`, { details: { level: "overview", problems } });
+    return { result: "redo", stepId: OVERVIEW, problems, ...startOverview(l, live, 2, { paragraphs, problems }) };
+  }
+  if (p.first) {
+    log(l, "regeneration", "Book overview redone once.", where);
+    if (badness(problems) > badness(p.first.problems)) {
+      paragraphs = p.first.paragraphs;
+      problems = p.first.problems;
+    }
+  }
+  if (!paragraphs.length) paragraphs = [PLACEHOLDER];
+  const checkFailed = problems.filter((x) => !x.startsWith("missing:"));
+  const items: SummaryItem[] = paragraphs.map((text, i) => {
+    const it: SummaryItem = { id: `o:${i + 1}`, text, trace: { refs: [], fallback: false } };
+    if (checkFailed.length) it.checkFailed = checkFailed;
+    return it;
+  });
+  const w = words(paragraphs);
+  writeJson(overviewFile(l.dir), {
+    status: "done",
+    paragraphs: items,
+    attempts: p.attempt,
+    fingerprint: p.fingerprint,
+    inputs: p.inputs,
+    counts: { paragraphs: items.length, words: w, sentences: paragraphs.reduce((a, t) => a + splitSentences(t).length, 0) },
+    doneAt: nowIso(),
+  });
+  log(l, "counts", `Book overview: ${items.length} paragraph(s), ${w} words.`, where);
+  if (checkFailed.length) log(l, "check", `Check failed${p.first ? " after the redo, kept the better version" : ""}: ${checkFailed.join("; ")}`, { details: { level: "overview", problems: checkFailed, status: "check failed" } });
+  if (paragraphs[0] === PLACEHOLDER) log(l, "check", "The book overview is still missing: placeholder written.", { details: { level: "overview", status: "check failed" } });
+  try {
+    unlinkSync(pf);
+  } catch {}
+  return { result: "accepted", stepId: OVERVIEW, paragraphs: items.length, redone: !!p.first, checkFailed: checkFailed.length, nextHint: "Run `next` again." };
 }

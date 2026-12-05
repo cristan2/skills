@@ -83,6 +83,11 @@
 
   // chapter list
   var nav = document.getElementById('nav'); var lastPart = null;
+  var BOOK = 'book'; var overview = sums.overview;
+  if (overview) {
+    var bb = h('button'); bb.appendChild(document.createTextNode('Book')); bb.appendChild(h('div', 'st', 'overview of the whole book'));
+    bb.dataset.id = BOOK; bb.onclick = function () { show(BOOK); }; nav.appendChild(bb);
+  }
   plan.chapters.forEach(function (c) {
     if (c.part && c.part !== lastPart) { nav.appendChild(h('div', 'part', c.part)); lastPart = c.part; }
     var s = sums[c.id]; var st = c.skippable ? 'original only' : (s && s.status === 'done' ? 'summarized' : (s ? 'in progress' : 'not yet'));
@@ -120,11 +125,24 @@
     return null;
   }
 
+  // The book overview: its paragraphs in the Essence panel; the other panels are per chapter.
+  function showBook() {
+    els.essence.panel.classList.remove('collapsed');
+    overview.paragraphs.forEach(function (it) {
+      var para = h('p'); para.appendChild(h('span', null, it.text));
+      if (it.checkFailed) para.appendChild(h('span', 'warn', ' ⚠'));
+      els.essence.body.appendChild(para);
+    });
+    ['digest', 'abridged', 'original'].forEach(function (lv) { els[lv].body.appendChild(h('p', 'skipnote', 'The book overview is in the Essence panel. Pick a chapter to read it at every level.')); });
+    LEVELS.forEach(function (lv) { els[lv].body.scrollTop = 0; });
+  }
+
   function show(id) {
     current = id; store('chapter', id);
     nav.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.id === id); });
     clearHl();
     LEVELS.forEach(function (lv) { els[lv].body.textContent = ''; });
+    if (id === BOOK) { showBook(); return; }
     var pc = planCh(id), bc = bookCh(id), s = sums[id];
     // Original
     var ob = els.original.body;
@@ -177,7 +195,7 @@
   }
 
   var start = store('chapter'); var first = plan.chapters.filter(function (c) { return !c.skippable; })[0] || plan.chapters[0];
-  show(start && planCh(start) ? start : first.id);
+  show(start && (planCh(start) || (start === BOOK && overview)) ? start : first.id);
 })();
 </script>
 </body>

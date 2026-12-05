@@ -53,6 +53,8 @@ export function buildNotes(dir: string): string {
   lines.push(`Model: ${plan.model || "(not recorded: set \"model\" in plan.json)"}`, "");
   lines.push(`Guidance: ${plan.guidance.trim() || "(none)"}`, "");
   lines.push(`Chapters summarized: ${doneChapters.length} of ${live.length} (${plan.chapters.length - live.length} skippable). Original words in the summarized chapters: ${originalWords}.`, "");
+  const ov = sums["overview"];
+  lines.push(`Book overview: ${ov ? `${ov.counts?.paragraphs ?? ov.paragraphs.length} paragraph(s), ${ov.counts?.words ?? "?"} words${ov.attempts > 1 ? ", redone once" : ""}` : "not written yet"}.`, "");
 
   lines.push("## Size per level", "", "| Level | Summaries | Items or sentences | Words | Avg words per item | Avg sentences per summary | Share of the Original |", "|---|---|---|---|---|---|---|");
   for (const lv of ["essence", "digest", "abridged"] as const) {

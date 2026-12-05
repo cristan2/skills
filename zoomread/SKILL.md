@@ -30,7 +30,8 @@ The book folder (default `./library/books/<id>`) holds all state, so you can sto
    - When they approve: `zr approve <dir>`.
 4. **Pilot.** Generate only the first non-skippable chapter (step 5 for one chapter), run `zr report <dir>`, then stop. Tell the user to open `viewer.html`, judge it against `notes.md`, and say whether to adjust `prompts/` or the guidance before the whole book. If anything changes, redo the pilot chapter: delete that chapter's files under `work/steps/` (`cNN-*` and `cNN.essence.json`), `work/pending/` and `summaries/`, with the user's OK.
 5. **Generate, one subagent per chapter, strictly one after another in reading order.** Use `zr next <dir>` to see which chapter is next. Start the subagent with the brief below, wait for it to finish, run `zr report <dir>`, then start the next chapter. Keep your own context small: do not read prompt files or answers yourself.
-6. **Finish.** When `next` says `all-done`, run `zr report <dir>` once more. Tell the user where `viewer.html`, `report.md` and `notes.md` are, and give the headline numbers from `report.md`.
+6. **Book overview.** After the last chapter, `next` returns the `overview` step. Answer it the same way (read the `promptFile`, write the JSON to `answerFile`, then `zr accept <dir> overview`; on `redo`, run `next` and answer again). It is one small prompt, so you may answer it yourself.
+7. **Finish.** When `next` says `all-done`, run `zr report <dir>` once more. Tell the user where `viewer.html`, `report.md` and `notes.md` are, and give the headline numbers from `report.md`.
 
 ## Subagent brief (one per chapter)
 

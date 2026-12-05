@@ -98,6 +98,29 @@ function passageSource(ch             , passage             , items             
   return lines.join("\n\n");
 }
 
+/** The book overview: written once, after the last chapter, from all the chapters' Essences. */
+export function buildOverview(c                                                                                                                       )   
+               
+                                                
+  {
+  const settings = c.plan            ;
+  const rules = ruleLayers(settings, ["overview"]);
+  const task = loadPrompt("levels/overview.md").trim();
+  const parts           = [
+    `# ${c.book.title}${c.book.author ? ` — ${c.book.author}` : ""} (book overview)`,
+    `Language of the text: ${languageName(settings.language)}`,
+    rules.text,
+    task,
+    "## Source: the book in summary",
+    ...c.essences.map((e) => `### ${e.title}\n\n${e.text}`),
+  ];
+  if (c.redoNotes?.length) {
+    parts.push("## Redo: your first answer failed these checks", c.redoNotes.map((n) => "- " + n).join("\n"), "Write the whole overview again, in the same format.");
+  }
+  parts.push("## Where to write the answer", `Write the JSON answer to this file, and nowhere else: ${c.answerFile}`);
+  return { text: parts.join("\n\n") + "\n", fingerprint: { rules: rules.fingerprint, level: fingerprint(task) } };
+}
+
 /** A redo: the first answer, what failed and why, and the parts to write again. */
                        
                   
