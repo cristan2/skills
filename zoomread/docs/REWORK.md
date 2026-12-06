@@ -1,5 +1,7 @@
 # ZoomRead skill: rework plan
 
+> **Done.** All eight tasks landed on 2026-12-06, one commit each (`ee47390` to `e50eeaa`). The first real pilot followed (see "Known issues" in `../CLAUDE.md`). This file is now a record of the decisions; `../CLAUDE.md` holds the current context.
+
 Decided with the owner on 2026-12-05, in a design session held in the ZoomRead app's repository (`C:\Proiecte\zoomreader`). The skill stays a separate, simplified companion to the app. It keeps the app's summarization rules and goals, but drops the settings and the workarounds that only a small local model needs, and uses the session model's large context.
 
 ## Where the rules come from
