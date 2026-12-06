@@ -40,7 +40,7 @@ Runs are **resumable**. If you stop, ask Claude to continue; it looks at `status
 
 ### Reading the viewer
 
-Open `viewer.html` by double-click (no server needed). Click a sentence to open the next panel to the right, scrolled to its source. Click a panel's title to collapse it. "Scroll together by passage" lines the panels up. Skippable chapters appear in the Original only. "Book", at the top of the chapter list, shows the book overview in the Essence panel. The last chapter you opened is remembered in the browser.
+Open `viewer.html` by double-click (no server needed). Click a sentence to open the next panel to the right, scrolled to its source. Click a panel's title to collapse it. "Scroll together by passage" lines the panels up. Skippable chapters appear in the Original only. "Book", at the top of the chapter list, shows the book overview in the Essence panel. Each panel shows its size as the app does: the book's words and share of the Original under the title, and the open chapter's in a bar below ("7,000 words / 33%"). 100% is the text the plan summarizes (the passages, less paragraphs kept as they are), and the book figure counts only finished chapters. The last chapter you opened is remembered in the browser.
 
 ## Using the command line directly
 

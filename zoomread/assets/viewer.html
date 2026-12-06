@@ -26,6 +26,11 @@
   .panel.collapsed .body { display:none; }
   .panel.collapsed h2 { writing-mode:vertical-rl; padding:10px 6px; }
   .panel h2 { margin:0; font-size:12px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); padding:8px 12px; border-bottom:1px solid var(--line); cursor:pointer; user-select:none; flex:none; }
+  .panel.collapsed .size, .panel.collapsed .cbar { display:none; }
+  .size { font-size:12px; color:var(--muted); padding:3px 12px; border-bottom:1px solid var(--line); flex:none; min-height:24px; }
+  .cbar { display:flex; justify-content:space-between; gap:8px; align-items:baseline; padding:3px 12px; background:var(--bg); border-bottom:1px solid var(--line); font-size:12px; color:var(--muted); flex:none; min-height:24px; }
+  .cbar .cname { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; color:var(--fg); }
+  .cbar .cfig { flex:none; }
   .panel .body { overflow:auto; padding:10px 14px 60px; flex:1; }
   .passage { margin-bottom:18px; }
   .passage > .ptitle { font-size:12px; color:var(--muted); margin-bottom:4px; }
@@ -75,9 +80,10 @@
   var panelsEl = document.getElementById('panels');
   LEVELS.forEach(function (lv) {
     var p = h('div', 'panel'); var t = h('h2', null, NAMES[lv]); var b = h('div', 'body');
-    p.appendChild(t); p.appendChild(b); panelsEl.appendChild(p);
+    var sz = h('div', 'size'); var cb = h('div', 'cbar'); var cn = h('span', 'cname'); var cf = h('span', 'cfig'); cb.appendChild(cn); cb.appendChild(cf);
+    p.appendChild(t); p.appendChild(sz); p.appendChild(cb); p.appendChild(b); panelsEl.appendChild(p);
     t.onclick = function () { p.classList.toggle('collapsed'); };
-    els[lv] = { panel: p, body: b };
+    els[lv] = { panel: p, body: b, size: sz, cbar: cb, cname: cn, cfig: cf };
     b.addEventListener('scroll', function () { onScroll(lv); });
   });
 
@@ -94,6 +100,45 @@
     var btn = h('button'); btn.appendChild(document.createTextNode(c.title)); btn.appendChild(h('div', 'st', st));
     btn.dataset.id = c.id; btn.onclick = function () { show(c.id); }; nav.appendChild(btn);
   });
+
+  // Level sizes, as the app's panels show them: words and share of the Original. 100% is the text the
+  // plan summarizes: the chapter's passages, less the blocks kept as they are. Book figures count the done chapters only.
+  function words(t) { t = (t || '').trim(); return t ? t.split(/\s+/).length : 0; }
+  function sumW(items) { return (items || []).reduce(function (n, it) { return n + words(it.text); }, 0); }
+  function fmtWords(n) { return n.toLocaleString('en-US') + (n === 1 ? ' word' : ' words'); }
+  function fmtPct(share) { var p = share * 100; return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; }
+  function fig(w, base) { return fmtWords(w) + (base > 0 ? ' / ' + fmtPct(w / base) : ''); }
+  var sizeCache = {};
+  function sizesOf(c) {
+    if (sizeCache[c.id]) return sizeCache[c.id];
+    var s = sums[c.id], bc = bookCh(c.id), r = null;
+    if (!c.skippable && s && s.status === 'done' && s.passages) {
+      var skip = {}, byId = {};
+      bc.blocks.forEach(function (b) { byId[b.id] = b; });
+      s.passages.forEach(function (p) { p.abridged.forEach(function (it) { if (it.verbatim) { var q = range(it.covers || ''); if (q) for (var n = q.a; n <= q.b; n++) skip[q.c + '-p' + String(n).padStart(4, '0')] = 1; } }); });
+      var base = 0;
+      c.passages.forEach(function (p) { var q = range(p.range); if (q) for (var n = q.a; n <= q.b; n++) { var id = q.c + '-p' + String(n).padStart(4, '0'); if (byId[id] && !skip[id]) base += words(byId[id].text); } });
+      r = { base: base, essence: sumW(s.essence), digest: 0, abridged: 0 };
+      s.passages.forEach(function (p) { r.digest += sumW(p.digest); r.abridged += sumW(p.abridged); });
+    }
+    return (sizeCache[c.id] = { v: r });
+  }
+  function updateSizes(id) {
+    var done = [], missing = 0;
+    plan.chapters.forEach(function (c) { if (c.skippable) return; var z = sizesOf(c).v; if (z) done.push(z); else missing++; });
+    var cur = id && id !== BOOK ? planCh(id) : null, cz = cur && !cur.skippable ? sizesOf(cur).v : null;
+    var base = done.reduce(function (n, z) { return n + z.base; }, 0);
+    LEVELS.forEach(function (lv) {
+      var e = els[lv];
+      var w = done.reduce(function (n, z) { return n + (lv === 'original' ? z.base : z[lv]); }, 0);
+      e.size.textContent = done.length ? 'Book: ' + fig(w, base) + (missing ? ' · in ' + done.length + ' of ' + (done.length + missing) + ' chapters' : '') : 'Book: —';
+      e.cbar.style.display = cur ? '' : 'none';
+      if (!cur) return;
+      var bc = bookCh(cur.id);
+      e.cname.textContent = cur.title; e.cname.title = cur.title;
+      e.cfig.textContent = cur.skippable ? 'not summarized' : cz ? fig(lv === 'original' ? cz.base : cz[lv], cz.base) : '—';
+    });
+  }
 
   function clearHl() { document.querySelectorAll('.hl,.sel').forEach(function (e) { e.classList.remove('hl'); e.classList.remove('sel'); }); }
 
@@ -142,6 +187,7 @@
     nav.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.id === id); });
     clearHl();
     LEVELS.forEach(function (lv) { els[lv].body.textContent = ''; });
+    updateSizes(id);
     if (id === BOOK) { showBook(); return; }
     var pc = planCh(id), bc = bookCh(id), s = sums[id];
     // Original
